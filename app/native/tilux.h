@@ -15,5 +15,11 @@ void tl_settings_open(void);
 /// Lets go of every hotkey, so that the settings window can read any key.
 void tl_unbind_all(void);
 
+/// Shows the border around its window as it is now, or hides it when there is none.
+void tl_border_show(void);
+
+/// Moves the border to its window. `expected` may be NULL, see `border.m`.
+void tl_border_update(const CGRect *expected);
+
 /// The body on Liquid Glass.
 NSGlassEffectView *tl_on_glass(NSView *body, CGFloat radius);

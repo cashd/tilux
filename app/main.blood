@@ -145,7 +145,8 @@ priv fn manage(move config: core.Config, move source: Source, kept: str, timing:
             show_settings(s, wm.config)
         }
     }
-    let _ = Mac.apply(raw(wm.release()), 0, 0)
+    Mac.border(0, 0.0, 0, 0)
+    let _ = Mac.apply(raw(wm.release()), 0, 0, 0)
 }
 
 priv fn session_id() -> str needs { Mac } {
@@ -208,6 +209,20 @@ priv fn raw(places: Vec<core.Place>) -> Vec<RawPlace> {
     out
 }
 
+/// Moves the windows and the border to where they belong now. Returns how many windows moved, and in how
+/// many microseconds.
+priv fn place(mut wm: core.Wm, change_focus: u8, focus: u32) -> (u64, u32) needs { Mac } {
+    let places = raw(wm.plan())
+    let bordered = wm.bordered()
+    let look = wm.config.border
+    Mac.border(bordered, look.width, look.color, look.style.code())
+    if places.is_empty() && change_focus == 0 {
+        Mac.border_show()
+        return (0, 0)
+    }
+    (places.len(), Mac.apply(places, change_focus, focus, bordered))
+}
+
 /// Applies the new layout together with the last focus request, then the other effects.
 priv fn settle(mut wm: core.Wm, fx: Vec<core.Effect>, mut s: Source, timing: bool) needs { Mac, std.sys.Fs, std.sys.Stdio } {
     let change_focus: u8 = 0
@@ -218,11 +233,8 @@ priv fn settle(mut wm: core.Wm, fx: Vec<core.Effect>, mut s: Source, timing: boo
             focus = id
         }
     }
-    let places = raw(wm.plan())
-    if !places.is_empty() || change_focus != 0 {
-        let took = Mac.apply(places, change_focus, focus)
-        if timing { say("${places.len()} windows in $took us, workspace ${wm.focus}") }
-    }
+    let (count, took) = place(mut wm, change_focus, focus)
+    if timing && (count > 0 || change_focus != 0) { say("$count windows in $took us, workspace ${wm.focus}") }
     for f in fx {
         match f {
             .Focus(_) => {},
@@ -259,7 +271,7 @@ priv fn reload(mut wm: core.Wm, mut s: Source) needs { Mac, std.sys.Fs, std.sys.
             report_exec(c, known)
             wm.reconfigure(c)
             bind_keys(wm, mut s)
-            let _ = Mac.apply(raw(wm.plan()), 0, 0)
+            let _ = place(mut wm, 0, 0)
         },
         .Err(e) => {
             say("${s.path}: ${e.why}. Keeping the old config.")
