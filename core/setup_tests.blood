@@ -1,0 +1,47 @@
+namespace core
+
+test "every first config is read without a warning" {
+    for mods in ["alt", "ctrl-alt"] {
+        let c = parse_config(starter_config(mods)?)?
+        assert c.warnings.is_empty()
+        assert c.exec_lines().is_empty()
+        assert c.modes[0].bindings.len() == 33
+        assert c.inner_x.fallback == 8.0 && c.top.fallback == 8.0
+        for a in c.modes[0].bindings {
+            let same: u64 = 0
+            for b in c.modes[0].bindings { if a.chord == b.chord { same += 1 } }
+            assert same == 1
+        }
+    }
+    assert (try starter_config("shift")).is_err()
+}
+
+test "the settings window can change the first config" {
+    let first = starter_config("ctrl-alt")?
+    assert does(first, "ctrl-alt-h", "focus left")?
+    let out = edit_config(first, "rebind\tmain\tctrl-alt-h\t4\t2")?
+    assert does(out, "alt-h", "focus left")?
+}
+
+test "practice goes away and comes back" {
+    let c = parse_config(starter_config("alt")?)?
+    let steps = practice(c, "1", [])
+    assert steps.len() == 2
+    assert steps[0].workspace == "2" && steps[1].workspace == "1"
+    assert practice(c, "3", [])[0].workspace == "1"
+}
+
+test "practice leaves out keys that another program owns" {
+    let c = parse_config(starter_config("alt")?)?
+    let two = Chord { code: 19, mods: ALT }
+    let one = Chord { code: 18, mods: ALT }
+    assert practice(c, "1", [two])[0].workspace == "3"
+    assert practice(c, "1", [one]).is_empty()
+    assert practice(Config.empty(), "1", []).is_empty()
+}
+
+test "the setup model holds the state and the keys to try" {
+    let c = parse_config(starter_config("alt")?)?
+    let model = setup_model(c, true, true, "", practice(c, "1", []))
+    assert model == "state\t1\t1\t0\t\ntry\t2\t2\t2\ntry\t1\t2\t1"
+}

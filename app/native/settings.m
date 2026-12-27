@@ -4,16 +4,13 @@
 // It draws what `core/settings.blood` describes and sends every change back as one line of text, so it
 // never reads or writes the config file.
 
-#include "tilux.h"
-#import <ServiceManagement/ServiceManagement.h>
+#include "ui.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
-#import <objc/runtime.h>
 
-enum { ModCmd = 1, ModAlt = 2, ModCtrl = 4, ModShift = 8 };
 enum { PageShortcuts, PageLayout, PageApps, PageGeneral, PageCount };
 enum { KeyEscape = 53, KeyDelete = 51 };
 
-static const CGFloat Width = 880, Sidebar = 216, Edge = 20, Header = 56, Frame = 8;
+static const CGFloat Width = 880, Sidebar = 216, Header = 56, Frame = 8;
 static const CGFloat PanelWidth = Width - Sidebar - Frame, CardWidth = PanelWidth - 2 * Edge;
 static const CGFloat RowHeight = 44, TallRow = 60, CapHeight = 20;
 
@@ -104,98 +101,7 @@ static void build_page(BOOL keep_place);
 
 static void send_change(NSArray<NSString *> *fields) { tl_push_text(EvSettings, [fields componentsJoinedByString:@"\t"]); }
 
-// ---- Colours and text. The numbers are Hex's own theme, light then dark.
-
-static NSColor *rgba(uint32_t v) {
-    return [NSColor colorWithSRGBRed:(v >> 24) / 255.0 green:(v >> 16 & 255) / 255.0 blue:(v >> 8 & 255) / 255.0 alpha:(v & 255) / 255.0];
-}
-
-static NSColor *tone(uint32_t light, uint32_t dark) {
-    return [NSColor colorWithName:nil dynamicProvider:^(NSAppearance *look) {
-        BOOL is_dark = [look bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]] == NSAppearanceNameDarkAqua;
-        return rgba(is_dark ? dark : light);
-    }];
-}
-
-#define TextBase tone(0x161616ff, 0xfafafaff)
-#define TextMuted tone(0x5c5c5cff, 0xaeaeaeff)
-#define TextFaint tone(0x808080ff, 0x808080ff)
-#define PanelFill tone(0xffffffff, 0x161616ff)
-#define CardFill tone(0xfafafaff, 0x242424ff)
-#define CapFill tone(0xeeeeeeff, 0x3a3a3aff)
-#define CapHover tone(0xdbdbdbff, 0x5c5c5cff)
-#define Hairline tone(0x00000014, 0xffffff14)
-#define Selected tone(0x00000014, 0xffffff1a)
-#define Hover tone(0x0000000a, 0xffffff0f)
-#define Accent tone(0x3b5cf6ff, 0xa2bcffff)
-#define Danger tone(0xb82d35ff, 0xf17471ff)
-
-static NSDictionary *style(CGFloat size, NSFontWeight weight, NSColor *color) {
-    return @{NSFontAttributeName : [NSFont systemFontOfSize:size weight:weight], NSForegroundColorAttributeName : color};
-}
-
-static NSTextField *text(NSString *string, CGFloat size, NSFontWeight weight, NSColor *color) {
-    NSTextField *field = [NSTextField labelWithString:string];
-    field.font = [NSFont systemFontOfSize:size weight:weight];
-    field.textColor = color;
-    field.lineBreakMode = NSLineBreakByTruncatingTail;
-    [field sizeToFit];
-    return field;
-}
-
-static void fill_round(NSRect r, CGFloat radius, NSColor *color) {
-    [color setFill];
-    [[NSBezierPath bezierPathWithRoundedRect:r xRadius:radius yRadius:radius] fill];
-}
-
-static void ring_round(NSRect r, CGFloat radius, NSColor *color, CGFloat width) {
-    [color setStroke];
-    NSBezierPath *path = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(r, width / 2, width / 2) xRadius:radius yRadius:radius];
-    path.lineWidth = width;
-    [path stroke];
-}
-
 // ---- Small views
-
-/// Counts down from its top, like the lists it holds.
-@interface TlFlat : NSView
-@end
-@implementation TlFlat
-- (BOOL)isFlipped { return YES; }
-@end
-
-/// Rounded surface with a hairline ring, and hairlines between its rows.
-@interface TlSurface : TlFlat
-@property(strong) NSColor *fill;
-@property(assign) CGFloat radius;
-@property(strong) NSArray<NSNumber *> *lines;
-@end
-@implementation TlSurface
-- (void)drawRect:(NSRect)dirty {
-    (void)dirty;
-    fill_round(self.bounds, self.radius, self.fill);
-    ring_round(self.bounds, self.radius, Hairline, 1);
-    [Hairline setFill];
-    for (NSNumber *y in self.lines) NSRectFillUsingOperation(NSMakeRect(Edge, y.doubleValue, NSWidth(self.bounds) - 2 * Edge, 1), NSCompositingOperationSourceOver);
-}
-@end
-
-/// Runs a block when a control is used, and lives as long as the control.
-@interface TlAction : NSObject
-@property(copy) void (^run)(id sender);
-@end
-@implementation TlAction
-- (void)fire:(id)sender { self.run(sender); }
-@end
-
-static id on(id control, void (^run)(id sender)) {
-    TlAction *action = [TlAction new];
-    action.run = run;
-    [control setTarget:action];
-    [control setAction:@selector(fire:)];
-    objc_setAssociatedObject(control, "action", action, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    return control;
-}
 
 /// A view that knows when the pointer is over it.
 @interface TlHover : TlFlat
@@ -290,16 +196,6 @@ static void show_toast(NSString *message, NSString *button, dispatch_block_t run
 }
 
 // ---- Keycaps, which are also the shortcut recorder
-
-static NSArray<NSString *> *caps_of(uint32_t mods, NSString *cap) {
-    NSMutableArray *out = [NSMutableArray new];
-    if (mods & ModCtrl) [out addObject:@"⌃"];
-    if (mods & ModAlt) [out addObject:@"⌥"];
-    if (mods & ModShift) [out addObject:@"⇧"];
-    if (mods & ModCmd) [out addObject:@"⌘"];
-    if (cap.length) [out addObject:cap];
-    return out;
-}
 
 static uint32_t mods_of(NSEventModifierFlags flags) {
     return (flags & NSEventModifierFlagCommand ? ModCmd : 0) | (flags & NSEventModifierFlagOption ? ModAlt : 0) |
@@ -1023,21 +919,6 @@ static void page_apps(void) {
     note(@"If more than one rule fits a window, all of them run from top to bottom.");
 }
 
-static NSView *login_switch(void) {
-    NSSwitch *s = [NSSwitch new];
-    s.controlSize = NSControlSizeSmall;
-    s.state = SMAppService.mainAppService.status == SMAppServiceStatusEnabled ? NSControlStateValueOn : NSControlStateValueOff;
-    [s sizeToFit];
-    return on(s, ^(NSSwitch *sender) {
-        NSError *error = nil;
-        BOOL want = sender.state == NSControlStateValueOn;
-        BOOL done = want ? [SMAppService.mainAppService registerAndReturnError:&error] : [SMAppService.mainAppService unregisterAndReturnError:&error];
-        if (done) return;
-        sender.state = want ? NSControlStateValueOff : NSControlStateValueOn;
-        show_toast(error.localizedDescription ?: @"macOS refused the change.", nil, nil);
-    });
-}
-
 static NSView *shell_switch(void) {
     NSSwitch *s = toggle(@"allow-exec");
     return on(s, ^(NSSwitch *sender) {
@@ -1070,7 +951,7 @@ static void page_general(void) {
     [pair setFrameSize:NSMakeSize(NSMaxX(reload.frame), 32)];
     at = 4;
     card(@[row(@"Config file", model.path.stringByAbbreviatingWithTildeInPath, pair),
-           row(@"Open at login", nil, login_switch()),
+           row(@"Open at login", nil, tl_login_switch(^(NSString *why) { show_toast(why, nil, nil); })),
            row(@"Pointer follows the display in focus", nil, toggle(@"pointer-follows"))]);
     if (!model.own) note(@"This is your AeroSpace file, and Tilux never changes it. Your first change here makes a copy at "
                          @"~/.config/tilux/tilux.toml, and Tilux uses that from then on.");
