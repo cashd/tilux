@@ -21,5 +21,5 @@ uint8_t tl_aerospace_running(void);
 /// Lets go of every hotkey, so that the settings window can read any key.
 void tl_unbind_all(void);
 
-/// The body on Liquid Glass, or on the older frosted material before macOS 26.
-NSView *tl_on_glass(NSView *body, CGFloat radius);
+/// The body on Liquid Glass.
+NSGlassEffectView *tl_on_glass(NSView *body, CGFloat radius);
