@@ -44,6 +44,7 @@ PLIST
 codesign --force --sign - "$probe" 2> /dev/null
 
 log=$(mktemp)
+trace=$PWD/build/switching-trace.txt
 paused=$(pgrep -x tilux || true)
 waker=
 
@@ -80,9 +81,10 @@ set -- $first $others
 
 open -n -g --stderr "$log" "$app" --args --rehearse
 result=0
-"$probe/Contents/MacOS/Probe" watch "$log" "$switches" "$median_ms" "$worst_ms" "$@" || result=$?
+"$probe/Contents/MacOS/Probe" watch "$log" "$trace" "$switches" "$median_ms" "$worst_ms" "$@" || result=$?
 if [ "$result" -ne 0 ]; then
     echo "--- what Tilux printed"
     cat "$log"
+    echo "--- where the test windows were: $trace"
 fi
 exit "$result"
