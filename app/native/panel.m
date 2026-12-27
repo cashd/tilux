@@ -6,6 +6,10 @@
 #include "tilux.h"
 
 static const CGFloat Width = 260, RowHeight = 34, Inset = 8, Radius = 20;
+/// Space from the edge of a row to what is in it, the same on both sides of every row.
+static const CGFloat Padding = 12;
+/// A text field keeps this much empty space on each side of its text.
+static const CGFloat TextMargin = 2;
 static const NSUInteger MostIcons = 6;
 
 static NSPanel *panel;
@@ -77,13 +81,13 @@ static void put(NSView *view, NSView *parent, CGFloat x) {
     [parent addSubview:view];
 }
 
-/// `symbol` names one of Apple's SF Symbols, or is nil.
-static TlRow *action_row(NSString *title, NSString *symbol, uint32_t kind, NSRect frame) {
-    TlRow *row = [[TlRow alloc] initWithFrame:frame];
+/// A button as wide as what is in it. `symbol` names one of Apple's SF Symbols, or is nil.
+static TlRow *action_row(NSString *title, NSString *symbol, uint32_t kind) {
+    TlRow *row = [[TlRow alloc] initWithFrame:NSMakeRect(0, 0, 0, RowHeight)];
     row.name = title;
     row.kind = kind;
     row.accessibilityLabel = title;
-    CGFloat x = 12;
+    CGFloat x = Padding;
     NSImage *image = symbol ? [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:nil] : nil;
     if (image) {
         NSImageView *icon = [NSImageView imageViewWithImage:image];
@@ -93,7 +97,9 @@ static TlRow *action_row(NSString *title, NSString *symbol, uint32_t kind, NSRec
         put(icon, row, x);
         x += NSWidth(icon.frame) + 6;
     }
-    put(label(title, 13, NSFontWeightRegular, NSColor.labelColor), row, x);
+    NSTextField *text = label(title, 13, NSFontWeightRegular, NSColor.labelColor);
+    put(text, row, x - TextMargin);
+    [row setFrameSize:NSMakeSize(NSMaxX(text.frame) - TextMargin + Padding, RowHeight)];
     return row;
 }
 
@@ -110,20 +116,20 @@ static TlRow *workspace_row(NSString *line, NSRect frame) {
     row.accessibilityLabel = [NSString stringWithFormat:state == 2 ? @"Workspace %@, current" : @"Workspace %@", parts[0]];
     NSTextField *name = label(parts[0], 14, NSFontWeightSemibold, state ? NSColor.labelColor : NSColor.secondaryLabelColor);
     if (NSWidth(name.frame) > 90) [name setFrameSize:NSMakeSize(90, NSHeight(name.frame))];
-    put(name, row, 12);
+    put(name, row, Padding - TextMargin);
 
     NSMutableArray<NSRunningApplication *> *apps = [NSMutableArray new];
     for (NSString *pid in [parts[2] componentsSeparatedByString:@" "]) {
         NSRunningApplication *app = pid.length ? [NSRunningApplication runningApplicationWithProcessIdentifier:pid.intValue] : nil;
         if (app.icon) [apps addObject:app];
     }
-    CGFloat x = NSWidth(frame) - 10;
+    CGFloat x = NSWidth(frame) - Padding;
     if (apps.count > MostIcons) {
         NSString *rest = [NSString stringWithFormat:@"+%lu", (unsigned long)(apps.count - MostIcons)];
         NSTextField *more = label(rest, 11, NSFontWeightMedium, NSColor.secondaryLabelColor);
-        x -= NSWidth(more.frame);
+        x -= NSWidth(more.frame) - TextMargin;
         put(more, row, x);
-        x -= 4;
+        x -= 4 - TextMargin;
         [apps removeObjectsInRange:NSMakeRange(MostIcons, apps.count - MostIcons)];
     }
     for (NSRunningApplication *app in apps.reverseObjectEnumerator) {
@@ -143,11 +149,13 @@ static NSView *build_rows(void) {
     CGFloat w = Width - 2 * Inset;
     NSView *body = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, Width, 100)];
     CGFloat y = Inset;
-    CGFloat half = (w - 4) / 2;
-    [body addSubview:action_row(@"Settings", @"gearshape", EvSettings, NSMakeRect(Inset, y, half, RowHeight))];
-    [body addSubview:action_row(@"Quit", nil, EvQuit, NSMakeRect(Inset + half + 4, y, half, RowHeight))];
+    TlRow *settings = action_row(@"Settings", @"gearshape", EvSettings), *quit = action_row(@"Quit", nil, EvQuit);
+    settings.frameOrigin = NSMakePoint(Inset, y);
+    quit.frameOrigin = NSMakePoint(Width - Inset - NSWidth(quit.frame), y);
+    [body addSubview:settings];
+    [body addSubview:quit];
     y += RowHeight + 6;
-    NSBox *line = [[NSBox alloc] initWithFrame:NSMakeRect(Inset + 12, y, w - 24, 1)];
+    NSBox *line = [[NSBox alloc] initWithFrame:NSMakeRect(Inset + Padding, y, w - 2 * Padding, 1)];
     line.boxType = NSBoxSeparator;
     [body addSubview:line];
     y += 7;
