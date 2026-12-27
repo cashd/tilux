@@ -1,0 +1,42 @@
+namespace core
+
+/// What Tilux keeps between runs, one entry per line:
+///
+///     session <tab> id of the login session
+///     app     <tab> bundle id <tab> workspace
+///     window  <tab> window id <tab> workspace <tab> 1 when floating
+///
+/// Window ids mean nothing after the Mac restarts, so those lines only count in the same session.
+/// Titles are left out.
+pub fn Wm.remember(wm: Wm, session: str) -> str {
+    let lines: Vec<str> = []
+    for app in wm.homes.keys() {
+        if wm.homes.lookup(app) is .Some(name) { lines.push("app\t$app\t$name") }
+    }
+    for w in wm.wins.values() { lines.push(window_line(w.info.id, w.workspace, w.floating)) }
+    for id in wm.memory.keys() {
+        if wm.memory.lookup(id) is .Some(m) { lines.push(window_line(id, m.0, m.1)) }
+    }
+    // A fixed order, so the text differs only when something changed.
+    lines.sort()
+    let out = "session\t$session\n"
+    for line in lines { out.push("$line\n") }
+    out
+}
+
+priv fn window_line(id: u32, name: str, floating: bool) -> str { "window\t$id\t$name\t${if floating { "1" } else { "0" }}" }
+
+/// Takes back what `remember` wrote. Lines it does not understand are skipped.
+pub fn Wm.recall(mut wm: Wm, text: str, session: str) {
+    let same = false
+    for line in text.lines() {
+        let f: Vec<str> = []
+        for part in line.split("\t") { f.push(part.clone()) }
+        if f.len() == 2 && f[0] == "session" { same = f[1] == session && session != "" }
+        if f.len() == 3 && f[0] == "app" && f[2] != "" { wm.homes.insert(f[1].clone(), f[2].clone()) }
+        if f.len() == 4 && f[0] == "window" && same && f[2] != "" {
+            let id = std.num.parse_u64(f[1]) catch { _ => continue }
+            wm.memory.insert(id.to_u32(), (f[2].clone(), f[3] == "1"))
+        }
+    }
+}

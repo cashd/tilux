@@ -9,6 +9,8 @@ version=${VERSION:-0.1.0}
 app="build/$NAME.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+# The oldest macOS that Tilux runs on. Blood hands it to clang and the linker.
+export MACOSX_DEPLOYMENT_TARGET=26.0
 blood build tilux.main --release --opt z --lto full -o "$app/Contents/MacOS/$EXECUTABLE"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -21,11 +23,15 @@ cat > "$app/Contents/Info.plist" <<PLIST
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>$version</string>
     <key>CFBundleVersion</key><string>$version</string>
-    <key>LSMinimumSystemVersion</key><string>15.0</string>
+    <key>LSMinimumSystemVersion</key><string>$MACOSX_DEPLOYMENT_TARGET</string>
     <key>LSUIElement</key><true/>
+    <key>CFBundleIconName</key><string>Tilux</string>
 </dict>
 </plist>
 PLIST
+
+# Compiled by scripts/icon.sh, which needs Xcode 26.0.
+cp app/icon/compiled/Assets.car "$app/Contents/Resources/"
 
 # The app contains parts of Blood, so its notices have to travel along.
 toolchain=$(dirname "$(readlink -f "$(command -v blood)")")

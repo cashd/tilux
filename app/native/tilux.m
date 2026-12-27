@@ -13,6 +13,7 @@
 #include <signal.h>
 #include <spawn.h>
 #include <sys/stat.h>
+#include <sys/sysctl.h>
 #include <sys/wait.h>
 
 extern char **environ;
@@ -43,8 +44,6 @@ typedef struct {
 
 static struct {
     int cid;
-    int32_t (*disable)(int);
-    int32_t (*reenable)(int);
     int32_t (*bounds)(int, uint32_t, CGRect *);
     OSStatus (*psn_for_pid)(pid_t, ProcessSerialNumber *);
     CGError (*set_front)(ProcessSerialNumber *, uint32_t, uint32_t);
@@ -57,8 +56,6 @@ static void load_private_calls(void) {
     int (*connection)(void) = dlsym(lib, "SLSMainConnectionID");
     if (!connection) return;
     sky.cid = connection();
-    sky.disable = dlsym(lib, "SLSDisableUpdate");
-    sky.reenable = dlsym(lib, "SLSReenableUpdate");
     sky.bounds = dlsym(lib, "SLSGetWindowBounds");
     sky.set_front = dlsym(lib, "_SLPSSetFrontProcessWithOptions");
     sky.post_record = dlsym(lib, "SLPSPostEventRecordTo");
@@ -253,7 +250,11 @@ static void inspect(TlApp *owner, AXUIElementRef element, BOOL initial, dispatch
 static void withdraw(uint32_t id, BOOL gone) {
     TlWindow *w = windows[@(id)];
     if (!w) return;
-    if (w.reported) push_simple(EvRemoved, id);
+    TlItem *item = [TlItem new];
+    item->event.kind = EvRemoved;
+    item->event.id = id;
+    item->event.flags = gone;
+    if (w.reported || gone) push(item);
     w.reported = NO;
     if (gone) [windows removeObjectForKey:@(id)];
 }
@@ -436,6 +437,16 @@ uint8_t tl_only_mine(const uint8_t *text, size_t len) {
     return path && chain_is_mine(path) && chain_is_mine(path.stringByDeletingLastPathComponent);
 }
 
+/// Writes an id that stays the same until the Mac restarts, and returns its length.
+uint32_t tl_session(uint8_t *out, size_t cap) {
+    char id[64] = {0};
+    size_t len = sizeof id - 1;
+    if (sysctlbyname("kern.bootsessionuuid", id, &len, NULL, 0) != 0) return 0;
+    len = MIN(strlen(id), cap);
+    memcpy(out, id, len);
+    return (uint32_t)len;
+}
+
 uint8_t tl_aerospace_running(void) {
     return [NSRunningApplication runningApplicationsWithBundleIdentifier:@"bobko.aerospace"].count > 0;
 }
@@ -604,28 +615,16 @@ static void apply_place(TlWindow *w, TlPlace p) {
     }
 }
 
-/// Applies all places and the focus change as one visible step, and returns how many microseconds
-/// it took. The WindowServer holds the picture still while the apps move their windows, so nobody
-/// sees them move one by one. An app that needs longer than the limit catches up on its own.
-/// macOS also ends the pause by itself after about a second, so a crash cannot freeze the screen.
-uint32_t tl_apply(const TlPlace *places, size_t count, uint8_t change_focus, uint32_t focus) {
-    uint64_t began = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+/// Asks the apps to move either the windows that hide or the ones that show, all apps at once.
+static void move_windows(const TlPlace *places, size_t count, BOOL hidden, dispatch_group_t group) {
     NSMutableDictionary<NSNumber *, NSMutableArray<NSNumber *> *> *by_app = [NSMutableDictionary new];
     for (size_t i = 0; i < count; i++) {
         TlWindow *w = windows[@(places[i].id)];
-        if (!w) continue;
+        if (!w || !!(places[i].flags & PlaceHidden) != hidden) continue;
         NSNumber *pid = @(w.owner.app.processIdentifier);
         if (!by_app[pid]) by_app[pid] = [NSMutableArray new];
         [by_app[pid] addObject:@(i)];
     }
-    BOOL freeze = count > 0 && sky.disable && sky.reenable;
-    if (freeze) sky.disable(sky.cid);
-
-    TlWindow *target = change_focus ? windows[@(focus)] : nil;
-    if (target) set_front(target);
-    else if (change_focus) focus_nothing();
-
-    dispatch_group_t group = dispatch_group_create();
     for (NSNumber *pid in by_app) {
         TlApp *owner = apps[pid];
         if (!owner) continue;
@@ -644,25 +643,50 @@ uint32_t tl_apply(const TlPlace *places, size_t count, uint8_t change_focus, uin
             if (enhanced) AXUIElementSetAttributeValue(owner.element, CFSTR("AXEnhancedUserInterface"), kCFBooleanTrue);
         });
     }
+}
+
+/// An app answers before its move reaches the WindowServer, so this waits until the moves are there.
+/// Some apps need about 30 ms. macOS moves a parked window up again, so only its x can be waited for.
+static void wait_for_moves(const TlPlace *places, size_t count, BOOL hidden) {
+    uint64_t limit = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) + 40 * NSEC_PER_MSEC;
+    for (size_t i = 0; i < count; i++) {
+        if (!!(places[i].flags & PlaceHidden) != hidden) continue;
+        CGRect r;
+        while (window_bounds(places[i].id, &r) && (fabs(r.origin.x - places[i].x) > 2 || (!hidden && fabs(r.origin.y - places[i].y) > 2))) {
+            if (clock_gettime_nsec_np(CLOCK_UPTIME_RAW) > limit) return;
+            usleep(300);
+        }
+    }
+}
+
+/// Applies all places and the focus change, and returns how many microseconds passed until the new
+/// windows were there. They arrive on top of the old ones, which leave only afterwards, so the
+/// desktop never shows in between. An app that needs longer than the limits catches up on its own.
+/// Pausing the WindowServer (SLSDisableUpdate) is no help: on macOS 27.3 it only holds the windows of
+/// the program that asks.
+uint32_t tl_apply(const TlPlace *places, size_t count, uint8_t change_focus, uint32_t focus) {
+    uint64_t began = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    size_t arriving = 0;
+    for (size_t i = 0; i < count; i++) arriving += !(places[i].flags & PlaceHidden);
+    BOOL first = arriving == 0;
+
+    TlWindow *target = change_focus ? windows[@(focus)] : nil;
+    if (target) set_front(target);
+    else if (change_focus) focus_nothing();
+
+    dispatch_group_t group = dispatch_group_create();
+    move_windows(places, count, first, group);
     if (target) dispatch_group_async(group, target.owner.queue, ^{ AXUIElementPerformAction(target.element, kAXRaiseAction); });
     dispatch_group_wait(group, dispatch_time(DISPATCH_TIME_NOW, 120 * NSEC_PER_MSEC));
+    wait_for_moves(places, count, first);
+    uint64_t took = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - began;
 
-    if (freeze) {
-        // An app answers before its move reaches the WindowServer, so wait until the moves
-        // are there. Some apps need about 30 ms. Letting go sooner shows bare desktop.
-        uint64_t limit = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) + 40 * NSEC_PER_MSEC;
-        for (size_t i = 0; i < count; i++) {
-            CGRect r;
-            // macOS moves a parked window up again, so only its x can be waited for.
-            BOOL parked = places[i].flags & PlaceHidden;
-            while (window_bounds(places[i].id, &r) && (fabs(r.origin.x - places[i].x) > 2 || (!parked && fabs(r.origin.y - places[i].y) > 2))) {
-                if (clock_gettime_nsec_np(CLOCK_UPTIME_RAW) > limit) break;
-                usleep(300);
-            }
-        }
-        sky.reenable(sky.cid);
+    if (arriving > 0 && arriving < count) {
+        dispatch_group_t leaving = dispatch_group_create();
+        move_windows(places, count, YES, leaving);
+        dispatch_group_wait(leaving, dispatch_time(DISPATCH_TIME_NOW, 120 * NSEC_PER_MSEC));
     }
-    return (uint32_t)((clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - began) / 1000);
+    return (uint32_t)(took / 1000);
 }
 
 void tl_close(uint32_t window_id) {

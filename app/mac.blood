@@ -49,6 +49,7 @@ pub extern service Mac {
     fn trusted(prompt: u8) -> u8 = "tl_trusted"
     fn wait_for_trust() = "tl_wait_for_trust"
     fn only_mine(path: [u8]) -> u8 = "tl_only_mine"
+    fn session(mut out: [u8]) -> u32 = "tl_session"
     fn aerospace_running() -> u8 = "tl_aerospace_running"
     fn sleep_ms(ms: u32) = "tl_sleep_ms"
     fn now_ms() -> u64 = "tl_now_ms"

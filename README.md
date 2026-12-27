@@ -7,7 +7,7 @@ AeroSpace config file and aims to make a workspace switch one visible step.
 
 ## Start
 
-Needs an Apple silicon Mac, the Xcode Command Line Tools and Blood 0.0.23.
+Needs an Apple silicon Mac with macOS 26 or later, the Xcode Command Line Tools and Blood 0.0.23.
 
 ```sh
 scripts/bundle.sh --install
@@ -34,6 +34,12 @@ Click the menu bar item and choose **Settings…** to change shortcuts, gaps and
 the same window without managing any windows. Changes go to `tilux.toml`. The first one copies `~/.aerospace.toml`
 there, and the AeroSpace file itself is never written.
 
+## Remembering workspaces
+
+Tilux keeps the workspace of each app and window in `~/Library/Application Support/Tilux/workspaces`. After a restart
+of Tilux every window goes back to its place. After a restart of the Mac each app opens on the workspace where it was
+last, unless a window rule in the config says otherwise. The file holds app ids and workspace names, but no window titles.
+
 ## Shell commands
 
 `exec-and-forget` is off, because macOS treats what it starts as Tilux, with Tilux's access. To turn it on,
@@ -53,13 +59,13 @@ A window manager can hide another app's windows in three ways:
 
 Tilux parks windows as well, and changes what happens around it:
 
-1. **One picture.** It asks the WindowServer to hold the screen still (`SLSDisableUpdate`), moves every window and
-   the focus, then lets the screen update. The call is private, so without it the moves still happen, only one by one.
+1. **New windows first.** The windows of the new workspace arrive on top. Only when they are there do the old ones
+   leave, so the desktop does not flash in between.
 2. **Moves only.** Hidden windows already have the size they will need. A switch never resizes, which is the slow
    part, because apps have to lay out their content again.
 3. **All apps at once.** Each app is asked on its own thread. A slow app is left behind after 120 ms.
 
-`tilux --timing` prints how long each change took.
+`tilux --timing` prints how long it took until the new windows were there.
 
 ## Releases
 
@@ -81,6 +87,8 @@ repository only version tags can read them. The certificate expires every year, 
   `blood test core` runs anywhere.
 - `app/main.blood` is the event loop. `app/native/tilux.m` talks to macOS, `app/native/panel.m` draws the
   menu bar panel, and `app/native/settings.m` the settings window.
+- `app/icon/Tilux.icon` is the app icon and opens in Icon Composer. After a change, run `scripts/icon.sh` on a Mac with
+  Xcode 26.0 and commit what it compiles. Building Tilux only copies that file.
 - `scripts/smoke.sh` drives real windows on a throwaway Mac. CI runs it.
 
 ## Contributing
