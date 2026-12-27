@@ -1,0 +1,23 @@
+namespace tilux
+
+const SWITCHES: u32 = 24
+
+/// For `scripts/check-switching.sh`: switches between two workspaces with windows of the probe app and
+/// quits. Windows of other apps, shortcuts, the config file and the remembered workspaces are left alone.
+priv fn rehearse() -> u8 needs { Mac, std.sys.Fs, std.sys.Stdio } {
+    if Mac.aerospace_running() != 0 || Mac.trusted(0) == 0 {
+        say("Tilux has no access, or AeroSpace is running.")
+        return 1
+    }
+    match try core.parse_config(core.REHEARSAL) {
+        .Ok(config) => {
+            Mac.rehearse(SWITCHES)
+            manage(config, source_of("", ""), "", true)
+            0
+        },
+        .Err(e) => {
+            say(e.why)
+            1
+        },
+    }
+}

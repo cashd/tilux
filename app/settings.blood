@@ -19,7 +19,12 @@ priv fn source_of(path: str, own: str) -> Source {
 
 /// Sends the current settings to the window.
 priv fn show_settings(s: Source, config: core.Config) needs { Mac, std.sys.Fs } {
-    let text = std.sys.Fs.read_text(s.path) catch { _ => "" }
+    let text = if std.sys.Fs.exists(s.path) ?? false {
+        std.sys.Fs.read_text(s.path) catch { std.sys.IoError { .. } | std.Malformed => {
+            Mac.settings_note("The config file can't be read.")
+            ""
+        } }
+    } else { "" }
     let first = if s.path == s.own { "1" } else { "0" }
     let undo = if s.undo.is_empty() { "0" } else { "1" }
     Mac.settings("file\t${s.path}\t$first\t$undo\n${core.settings_model(text, config, monitors(), s.taken)}")
@@ -34,7 +39,7 @@ priv fn change(mut s: Source, op: str) -> bool needs { Mac, std.sys.Fs } {
         Mac.settings_note("Tilux has its own config file now, so it uses that one. Try again.")
         return true
     }
-    let text = std.sys.Fs.read_text(s.path) catch { _ => {
+    let text = std.sys.Fs.read_text(s.path) catch { std.sys.IoError { .. } | std.Malformed => {
         Mac.settings_note("The config file can't be read.")
         return false
     } }
@@ -63,7 +68,7 @@ priv fn change(mut s: Source, op: str) -> bool needs { Mac, std.sys.Fs } {
 
 /// Replaces the file in one step. A link, for example into a dotfiles folder, stays a link.
 priv fn save(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
-    let folder = std.path.parent(path) catch { _ => "/" }
+    let folder = std.path.parent(path) catch { std.NotFound => "/" }
     std.sys.Fs.make_dir_all(folder)?
     let real = std.sys.Fs.resolve(path) ?? path.clone()
     std.sys.Fs.write_atomic(real, text)?
