@@ -1,0 +1,275 @@
+namespace core
+
+pub struct Binding {
+    pub chord: Chord
+    pub commands: Vec<Command>
+}
+
+pub struct KeyMode {
+    pub name: str
+    pub bindings: Vec<Binding>
+}
+
+/// A gap that can differ per display. The first matching rule wins, then `fallback`.
+pub struct GapRule {
+    pub monitors: Vec<(str, f64)>
+    pub fallback: f64
+}
+
+pub struct WindowRule {
+    pub app_id: str
+    pub app_name: Option<regex.Matcher>
+    pub title: Option<regex.Matcher>
+    pub commands: Vec<Command>
+}
+
+pub struct Config {
+    pub flatten: bool
+    pub alternate: bool
+    pub accordion_padding: f64
+    pub root_mode: Mode
+    /// `.None` follows the shape of the display.
+    pub root_axis: Option<Axis>
+    pub inner_x: GapRule
+    pub inner_y: GapRule
+    pub left: GapRule
+    pub right: GapRule
+    pub top: GapRule
+    pub bottom: GapRule
+    pub modes: Vec<KeyMode>
+    pub rules: Vec<WindowRule>
+    pub on_monitor_changed: Vec<Command>
+    pub after_startup: Vec<Command>
+    /// Whether `exec-and-forget` may run. Off unless the file sets `allow-exec = true`.
+    pub allow_exec: bool
+    /// Settings that were skipped, in words for the person who wrote the file.
+    pub warnings: Vec<str>
+}
+
+pub struct BadConfig { pub why: str }
+
+priv fn same(gap: f64) -> GapRule { GapRule { monitors: [], fallback: gap } }
+
+pub fn Config.empty() -> Config {
+    Config {
+        flatten: true
+        alternate: true
+        accordion_padding: 30.0
+        root_mode: .Tiles
+        root_axis: .None
+        inner_x: same(0.0)
+        inner_y: same(0.0)
+        left: same(0.0)
+        right: same(0.0)
+        top: same(0.0)
+        bottom: same(0.0)
+        modes: []
+        rules: []
+        on_monitor_changed: []
+        after_startup: []
+        allow_exec: false
+        warnings: []
+    }
+}
+
+pub fn GapRule.on(g: GapRule, m: Monitor) -> f64 {
+    for rule in g.monitors {
+        if rule.0 == "main" && m.main { return rule.1 }
+        if rule.0 != "main" && m.name.contains(rule.0) { return rule.1 }
+    }
+    g.fallback
+}
+
+pub fn Config.gaps(c: Config, m: Monitor) -> Gaps {
+    Gaps {
+        inner_x: c.inner_x.on(m)
+        inner_y: c.inner_y.on(m)
+        left: c.left.on(m)
+        right: c.right.on(m)
+        top: c.top.on(m)
+        bottom: c.bottom.on(m)
+    }
+}
+
+/// Reads an AeroSpace configuration file. A setting that Tilux does not have becomes a warning,
+/// so one unknown line never costs you the rest of the file.
+pub fn parse_config(text: str) -> Config fails { BadConfig } {
+    let doc = toml.parse(text) catch { e => fail BadConfig { why: "line ${e.line}: ${e.msg}" } }
+    let c = Config.empty()
+    let .Table(entries) = doc else { return c }
+    for e in entries {
+        match e.key {
+            "enable-normalization-flatten-containers" => c.flatten = bool_of(e.value, true),
+            "enable-normalization-opposite-orientation-for-nested-containers" => c.alternate = bool_of(e.value, true),
+            "allow-exec" => c.allow_exec = bool_of(e.value, false),
+            "accordion-padding" => c.accordion_padding = number(e.value) ?? 30.0,
+            "default-root-container-layout" => if e.value is .Str("accordion") { c.root_mode = .Accordion },
+            "default-root-container-orientation" => match e.value {
+                .Str(s) => c.root_axis = match s {
+                    "horizontal" => .Some(.Horizontal),
+                    "vertical" => .Some(.Vertical),
+                    _ => .None,
+                },
+                _ => {},
+            },
+            "gaps" => read_gaps(mut c, e.value),
+            "mode" => read_modes(mut c, e.value),
+            "on-window-detected" => read_rules(mut c, e.value),
+            "on-focused-monitor-changed" => c.on_monitor_changed = commands(e.value, mut c.warnings),
+            "after-startup-command" => c.after_startup = commands(e.value, mut c.warnings),
+            "key-mapping" => if (e.value.get_str("preset") ?? "qwerty") != "qwerty" {
+                c.warnings.push("key-mapping: only the qwerty preset is supported")
+            },
+            "start-at-login" => if bool_of(e.value, false) {
+                c.warnings.push("start-at-login: add Tilux to Login Items instead")
+            },
+            "automatically-unhide-macos-hidden-apps" => if bool_of(e.value, false) {
+                c.warnings.push("automatically-unhide-macos-hidden-apps is not supported")
+            },
+            _ => c.warnings.push("${e.key} is not supported"),
+        }
+    }
+    c
+}
+
+/// Every shell command in the file, each one once.
+pub fn Config.exec_lines(c: Config) -> Vec<str> {
+    let out: Vec<str> = []
+    collect_exec(c.after_startup, mut out)
+    collect_exec(c.on_monitor_changed, mut out)
+    for m in c.modes {
+        for b in m.bindings { collect_exec(b.commands, mut out) }
+    }
+    for r in c.rules { collect_exec(r.commands, mut out) }
+    out
+}
+
+priv fn collect_exec(list: Vec<Command>, mut out: Vec<str>) {
+    for cmd in list {
+        if cmd is .Exec(line) && !out.contains(line) { out.push(line.clone()) }
+    }
+}
+
+priv fn bool_of(v: toml.Value, fallback: bool) -> bool {
+    match v {
+        .Bool(b) => b,
+        _ => fallback,
+    }
+}
+
+priv fn number(v: toml.Value) -> Option<f64> {
+    match v {
+        .Int(n) => .Some(n.to_f64()),
+        .Float(n) => .Some(n),
+        _ => .None,
+    }
+}
+
+priv fn read_gaps(mut c: Config, v: toml.Value) {
+    let inner = v.get("inner") ?? toml.Value.Table([])
+    let outer = v.get("outer") ?? toml.Value.Table([])
+    c.inner_x = gap_rule(inner.get("horizontal"))
+    c.inner_y = gap_rule(inner.get("vertical"))
+    c.left = gap_rule(outer.get("left"))
+    c.right = gap_rule(outer.get("right"))
+    c.top = gap_rule(outer.get("top"))
+    c.bottom = gap_rule(outer.get("bottom"))
+}
+
+priv fn gap_rule(v: Option<toml.Value>) -> GapRule {
+    let .Some(value) = v else { return same(0.0) }
+    let .Array(items) = value else { return same(number(value) ?? 0.0) }
+    let rule = same(0.0)
+    for item in items {
+        match item.get("monitor") {
+            .Some(.Table(entries)) => {
+                for e in entries { rule.monitors.push((e.key.clone(), number(e.value) ?? 0.0)) }
+            },
+            _ => rule.fallback = number(item) ?? 0.0,
+        }
+    }
+    rule
+}
+
+/// One command or a list of them.
+priv fn commands(v: toml.Value, mut warnings: Vec<str>) -> Vec<Command> {
+    let out: Vec<Command> = []
+    match v {
+        .Str(s) => add_command(s, mut out, mut warnings),
+        .Array(items) => {
+            for item in items {
+                if item is .Str(s) { add_command(s, mut out, mut warnings) }
+            }
+        },
+        _ => {},
+    }
+    out
+}
+
+priv fn add_command(text: str, mut out: Vec<Command>, mut warnings: Vec<str>) {
+    match try parse_command(text) {
+        .Ok(cmd) => out.push(cmd),
+        .Err(e) => warnings.push(e.why.clone()),
+    }
+}
+
+priv fn read_modes(mut c: Config, v: toml.Value) {
+    let .Table(modes) = v else { return }
+    for m in modes {
+        let mode = KeyMode { name: m.key.clone(), bindings: [] }
+        if m.value.get("binding") is .Some(.Table(entries)) {
+            for e in entries {
+                let list = commands(e.value, mut c.warnings)
+                match parse_chord(e.key) {
+                    .Some(chord) => if !list.is_empty() { mode.bindings.push(Binding { chord, commands: list }) },
+                    .None => c.warnings.push("${e.key}: unknown key"),
+                }
+            }
+        }
+        c.modes.push(move mode)
+    }
+}
+
+priv fn read_rules(mut c: Config, v: toml.Value) {
+    let .Array(items) = v else { return }
+    for item in items {
+        let cond = item.get("if") ?? toml.Value.Table([])
+        // A rule with a broken pattern is dropped: without the condition it would match every window.
+        let app_name = try pattern(cond.get_str("app-name-regex-substring"))
+        let title = try pattern(cond.get_str("window-title-regex-substring"))
+        if app_name is .Err(e) { c.warnings.push(e.why.clone()) }
+        if title is .Err(e) { c.warnings.push(e.why.clone()) }
+        if app_name.is_err() || title.is_err() { continue }
+        c.rules.push(WindowRule {
+            app_id: cond.get_str("app-id") ?? ""
+            app_name: app_name.ok() ?? .None
+            title: title.ok() ?? .None
+            commands: commands(item.get("run") ?? toml.Value.Array([]), mut c.warnings)
+        })
+    }
+}
+
+/// AeroSpace matches these without regard to case.
+priv fn pattern(text: Option<str>) -> Option<regex.Matcher> fails { BadConfig } {
+    let .Some(t) = text else { return .None }
+    let m = regex.Matcher.compile("(?i:$t)", regex.CompileOptions {}) catch {
+        e => fail BadConfig { why: "pattern '$t': ${e.why}" }
+    }
+    .Some(move m)
+}
+
+pub fn WindowRule.applies(r: WindowRule, w: WindowInfo) -> bool {
+    if !r.app_id.is_empty() && r.app_id != w.app_id { return false }
+    if r.app_name is .Some(m) && !m.is_match_bytes_at(w.app_name, 0) { return false }
+    if r.title is .Some(m) && !m.is_match_bytes_at(w.title, 0) { return false }
+    true
+}
+
+/// The commands bound to `chord` in the mode called `mode`.
+pub fn Config.bound(c: Config, mode: str, chord: Chord) -> Vec<Command> {
+    for m in c.modes {
+        if m.name != mode { continue }
+        for b in m.bindings { if b.chord == chord { return b.commands.clone() } }
+    }
+    []
+}

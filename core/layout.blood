@@ -1,0 +1,83 @@
+namespace core
+
+@derive(Copy, Eq, Show)
+pub struct Gaps {
+    pub inner_x: f64
+    pub inner_y: f64
+    pub left: f64
+    pub right: f64
+    pub top: f64
+    pub bottom: f64
+}
+
+pub fn inset(r: Rect, g: Gaps) -> Rect {
+    Rect { x: r.x + g.left, y: r.y + g.top, w: most(r.w - g.left - g.right, 1.0), h: most(r.h - g.top - g.bottom, 1.0) }
+}
+
+/// Computes the frame of every node below `id`, containers included, into `out`.
+pub fn Forest.measure(f: Forest, id: u64, area: Rect, gaps: Gaps, padding: f64, mut out: Map<u64, Rect>) {
+    out.insert(id, area)
+    let n = f.nodes[id].kids.len()
+    if n == 0 { return }
+    let across = f.nodes[id].axis == .Horizontal
+    if f.nodes[id].mode == .Accordion {
+        let front = f.index_of_recent(id)
+        for i in 0..n {
+            let (before, after) = accordion_pads(i, n, front, padding)
+            let box = if across {
+                Rect { x: area.x + before, w: most(area.w - before - after, 1.0), ..area }
+            } else {
+                Rect { y: area.y + before, h: most(area.h - before - after, 1.0), ..area }
+            }
+            f.measure(f.nodes[id].kids[i], box, gaps, padding, mut out)
+        }
+        return
+    }
+    let gap = if across { gaps.inner_x } else { gaps.inner_y }
+    let length = if across { area.w } else { area.h }
+    let room = most(length - gap * (n - 1).to_f64(), n.to_f64())
+    let sum = 0.0
+    for i in 0..n { sum += f.nodes[f.nodes[id].kids[i]].weight }
+    let at = if across { area.x } else { area.y }
+    for i in 0..n {
+        let kid = f.nodes[id].kids[i]
+        let size = room * f.nodes[kid].weight / sum
+        let box = if across { Rect { x: at, w: size, ..area } } else { Rect { y: at, h: size, ..area } }
+        f.measure(kid, box, gaps, padding, mut out)
+        at += size + gap
+    }
+}
+
+priv fn Forest.index_of_recent(f: Forest, id: u64) -> u64 {
+    let kid = f.recent_kid(id)
+    if kid == 0 { 0 } else { f.index(kid) }
+}
+
+/// Space left free before and after child `i`, so that its neighbours peek out from behind it.
+priv fn accordion_pads(i: u64, n: u64, front: u64, pad: f64) -> (f64, f64) {
+    if n == 1 { return (0.0, 0.0) }
+    if i == 0 { return (0.0, pad) }
+    if i + 1 == n { return (pad, 0.0) }
+    if i + 1 == front { return (0.0, pad * 2.0) }
+    if i == front + 1 { return (pad * 2.0, 0.0) }
+    (pad, pad)
+}
+
+/// Where a hidden window waits: one point of it stays inside a bottom corner of its display, because
+/// macOS pulls back a window that is entirely off every display. The size stays what it will be when
+/// the window returns, so showing it is a single move with no resize.
+pub fn parked(size: Rect, home: Monitor, all: Vec<Monitor>) -> Rect {
+    let y = home.frame.bottom() - 1.0
+    let right = Rect { x: home.frame.right() - 1.0, y, w: size.w, h: size.h }
+    let left = Rect { x: home.frame.x + 1.0 - size.w, y, w: size.w, h: size.h }
+    if spill(right, home.id, all) <= spill(left, home.id, all) { right } else { left }
+}
+
+/// How much of `r` would show up on the other displays.
+priv fn spill(r: Rect, home: u32, all: Vec<Monitor>) -> f64 {
+    let sum = 0.0
+    for m in all {
+        if m.id != home { sum += r.overlap(m.frame) }
+    }
+    sum
+}

@@ -1,0 +1,15 @@
+Package {
+    name: "tilux"
+    entry: "tilux.main"
+    deps: [
+        Dep { name: "core" },
+    ]
+    ffi: Ffi {
+        symbols: ["tl_*"]
+        macos: Link {
+            c_sources: ["native/tilux.m", "native/panel.m", "native/settings.m"]
+            c_flags: ["-std=c17", "-Os", "-Wall", "-Wextra", "-fobjc-arc"]
+            frameworks: ["AppKit", "ApplicationServices", "Carbon", "CoreGraphics", "Foundation", "ServiceManagement", "UniformTypeIdentifiers"]
+        }
+    }
+}

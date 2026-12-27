@@ -1,0 +1,157 @@
+namespace core
+
+pub struct BadCommand { pub why: str }
+
+@derive(Copy, Eq, Show)
+pub enum LayoutWord {
+    Tiles
+    Accordion
+    Horizontal
+    Vertical
+    Tiling
+    Floating
+}
+
+@derive(Copy, Eq, Show)
+pub enum Volume {
+    Up
+    Down
+    Set(i64)
+    ToggleMute
+}
+
+@derive(Eq, Show)
+pub enum Command {
+    Focus(Dir)
+    Move(Dir)
+    JoinWith(Dir)
+    Layout(Vec<LayoutWord>)
+    Fullscreen { cover_gaps: bool }
+    Resize { axis: Option<Axis>, delta: i64 }
+    BalanceSizes
+    FlattenTree
+    Workspace(str)
+    WorkspaceBackAndForth
+    MoveToWorkspace { name: str, follow: bool }
+    MoveWorkspaceToMonitor { forward: bool, wrap: bool }
+    SwitchMode(str)
+    ReloadConfig
+    CloseOthers
+    Close
+    SetVolume(Volume)
+    Exec(str)
+    MoveMouse { monitor: bool, lazy: bool }
+}
+
+priv fn bad<T>(text: str, why: str) -> T fails { BadCommand } {
+    fail BadCommand { why: "'$text': $why" }
+}
+
+/// Parses one command, written the way AeroSpace writes it.
+pub fn parse_command(text: str) -> Command fails { BadCommand } {
+    let line = text.trim()
+    if line.starts_with("exec-and-forget ") {
+        return .Exec(line[16..].trim().clone())
+    }
+    let words: Vec<str> = []
+    let flags: Vec<str> = []
+    for word in line.split(" ") {
+        if word.is_empty() { continue }
+        if word.starts_with("--") { flags.push(word.clone()) } else { words.push(word.clone()) }
+    }
+    if words.is_empty() { return bad(line, "no command")? }
+    let allowed: Vec<str> = match words[0] {
+        "fullscreen" => ["--no-outer-gaps"],
+        "move-node-to-workspace" => ["--focus-follows-window"],
+        "move-workspace-to-monitor" => ["--wrap-around"],
+        _ => [],
+    }
+    for flag in flags {
+        if !allowed.contains(flag) { return bad(line, "option $flag is not supported")? }
+    }
+    let arg = if words.len() > 1 { words[1].clone() } else { "" }
+    match words[0] {
+        "focus" => .Focus(parse_dir(line, arg)?),
+        "move" => .Move(parse_dir(line, arg)?),
+        "join-with" => .JoinWith(parse_dir(line, arg)?),
+        "layout" => {
+            let list: Vec<LayoutWord> = []
+            for i in 1..words.len() { list.push(parse_layout(line, words[i])?) }
+            if list.is_empty() { return bad(line, "name at least one layout")? }
+            .Layout(move list)
+        },
+        "fullscreen" => .Fullscreen { cover_gaps: !flags.is_empty() },
+        "resize" => {
+            let axis: Option<Axis> = match arg {
+                "smart" => .None,
+                "width" => .Some(.Horizontal),
+                "height" => .Some(.Vertical),
+                _ => bad(line, "expected smart, width or height")?,
+            }
+            let amount = if words.len() > 2 { words[2].clone() } else { "" }
+            if !amount.starts_with("+") && !amount.starts_with("-") {
+                return bad(line, "expected an amount such as +50 or -50")?
+            }
+            let size = std.num.parse_i64(amount[1..]) catch { _ => bad(line, "bad amount")? }
+            .Resize { axis, delta: if amount.starts_with("-") { 0 - size } else { size } }
+        },
+        "balance-sizes" => .BalanceSizes,
+        "flatten-workspace-tree" => .FlattenTree,
+        "workspace" => .Workspace(need(line, arg)?),
+        "workspace-back-and-forth" => .WorkspaceBackAndForth,
+        "move-node-to-workspace" => .MoveToWorkspace { name: need(line, arg)?, follow: !flags.is_empty() },
+        "move-workspace-to-monitor" => match arg {
+            "next" => .MoveWorkspaceToMonitor { forward: true, wrap: !flags.is_empty() },
+            "prev" => .MoveWorkspaceToMonitor { forward: false, wrap: !flags.is_empty() },
+            _ => bad(line, "expected next or prev")?,
+        },
+        "mode" => .SwitchMode(need(line, arg)?),
+        "reload-config" => .ReloadConfig,
+        "close-all-windows-but-current" => .CloseOthers,
+        "close" => .Close,
+        "volume" => match arg {
+            "up" => .SetVolume(.Up),
+            "down" => .SetVolume(.Down),
+            "mute-toggle" => .SetVolume(.ToggleMute),
+            "set" => {
+                let level = std.num.parse_i64(if words.len() > 2 { words[2] } else { "" }) catch { _ => bad(line, "bad level")? }
+                .SetVolume(.Set(level))
+            },
+            _ => bad(line, "expected up, down, mute-toggle or set")?,
+        },
+        "move-mouse" => match arg {
+            "monitor-lazy-center" => .MoveMouse { monitor: true, lazy: true },
+            "monitor-force-center" => .MoveMouse { monitor: true, lazy: false },
+            "window-lazy-center" => .MoveMouse { monitor: false, lazy: true },
+            "window-force-center" => .MoveMouse { monitor: false, lazy: false },
+            _ => bad(line, "unknown target")?,
+        },
+        _ => bad(line, "unknown command")?,
+    }
+}
+
+priv fn need(line: str, arg: str) -> str fails { BadCommand } {
+    if arg.is_empty() { bad(line, "a name is missing")? } else { arg.clone() }
+}
+
+priv fn parse_dir(line: str, word: str) -> Dir fails { BadCommand } {
+    match word {
+        "left" => .Left,
+        "down" => .Down,
+        "up" => .Up,
+        "right" => .Right,
+        _ => bad(line, "expected left, down, up or right")?,
+    }
+}
+
+priv fn parse_layout(line: str, word: str) -> LayoutWord fails { BadCommand } {
+    match word {
+        "tiles" => .Tiles,
+        "accordion" => .Accordion,
+        "horizontal" => .Horizontal,
+        "vertical" => .Vertical,
+        "tiling" => .Tiling,
+        "floating" => .Floating,
+        _ => bad(line, "unknown layout $word")?,
+    }
+}

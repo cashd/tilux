@@ -1,0 +1,95 @@
+namespace tilux
+
+/// The config file in use, and what the settings window needs to change it.
+priv struct Source {
+    path: str
+    /// Where changes go. An AeroSpace file is never written: the first change copies it here.
+    own: str
+    /// Earlier texts of the file, newest last.
+    undo: Vec<str>
+    /// What the last change left in the file. Undo stops when something else has edited it since.
+    written: str
+    /// Keys of the current mode that another program owns.
+    taken: Vec<core.Chord>
+}
+
+priv fn source_of(path: str, own: str) -> Source {
+    Source { path: path.clone(), own: own.clone(), undo: [], written: "", taken: [] }
+}
+
+/// Sends the current settings to the window.
+priv fn show_settings(s: Source, config: core.Config) needs { Mac, std.sys.Fs } {
+    let text = std.sys.Fs.read_text(s.path) catch { _ => "" }
+    let first = if s.path == s.own { "1" } else { "0" }
+    let undo = if s.undo.is_empty() { "0" } else { "1" }
+    Mac.settings("file\t${s.path}\t$first\t$undo\n${core.settings_model(text, config, monitors(), s.taken)}")
+}
+
+/// Makes one change in the file. Returns whether the file is different now, and tells the person when
+/// it could not be done.
+priv fn change(mut s: Source, op: str) -> bool needs { Mac, std.sys.Fs } {
+    // The person may have written their own file since the start.
+    if s.path != s.own && (std.sys.Fs.exists(s.own) ?? false) {
+        s.path = s.own.clone()
+        Mac.settings_note("Tilux has its own config file now, so it uses that one. Try again.")
+        return true
+    }
+    let text = std.sys.Fs.read_text(s.path) catch { _ => {
+        Mac.settings_note("The config file can't be read.")
+        return false
+    } }
+    let undoing = op == "undo"
+    if undoing && (s.undo.is_empty() || text != s.written) {
+        if !s.undo.is_empty() { Mac.settings_note("The file was changed somewhere else, so there is nothing safe to undo.") }
+        s.undo = []
+        return false
+    }
+    let next = if undoing { s.undo[s.undo.len() - 1].clone() } else {
+        core.edit_config(text, op) catch { e => {
+            Mac.settings_note(e.why)
+            return false
+        } }
+    }
+    if next == text { return false }
+    if (try save(s.own, next)).is_err() {
+        Mac.settings_note("The change could not be saved to ${s.own}.")
+        return false
+    }
+    if undoing { s.undo.truncate(s.undo.len() - 1) } else { s.undo.push(text) }
+    s.written = next
+    s.path = s.own.clone()
+    true
+}
+
+/// Replaces the file in one step. A link, for example into a dotfiles folder, stays a link.
+priv fn save(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let folder = std.path.parent(path) catch { _ => "/" }
+    std.sys.Fs.make_dir_all(folder)?
+    let real = std.sys.Fs.resolve(path) ?? path.clone()
+    std.sys.Fs.write_atomic(real, text)?
+}
+
+/// Runs the settings window by itself, for example before AeroSpace has made way for Tilux.
+priv fn settings_only(move config: core.Config, move source: Source) needs { Mac, std.sys.Fs } {
+    let s = move source
+    let c = move config
+    Mac.start(0)
+    Mac.settings_open()
+    show_settings(s, c)
+    let text: Vec<u8> = Vec.filled(8192, 0)
+    let event = no_event()
+    while true {
+        Mac.next(mut event, mut text)
+        if event.kind == 8 { return }
+        if event.kind != 11 && event.kind != 9 { continue }
+        let op = if event.kind == 11 { describe(event, text).title } else { "reload" }
+        if op == "closed" { return }
+        if op == "record" || op == "recorded" { continue }
+        if op != "open" && op != "reload" && !change(mut s, op) { continue }
+        match try load(s.path) {
+            .Ok(next) => c = next,
+            .Err(e) => Mac.settings_note(e.why),
+        }
+        show_settings(s, c)
+    }
+}

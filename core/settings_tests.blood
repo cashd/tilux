@@ -1,0 +1,122 @@
+namespace core
+
+const FILE: str = """
+# my config
+accordion-padding = 30 # px
+on-focused-monitor-changed = ['move-mouse monitor-lazy-center']
+[gaps]
+    inner.horizontal = 12
+    outer.left = [{ monitor."Built-in Retina Display" = 24 }, 32]
+[mode.main.binding]
+    # vim keys
+    alt-h = 'focus left' # keep me
+    alt-j = 'focus down'
+    alt-1 = 'workspace 1'
+    alt-shift-semicolon = 'mode service'
+    alt-t = 'exec-and-forget open -a Ghostty'
+[mode.service.binding]
+    esc = ['reload-config', 'mode main']
+[[on-window-detected]]
+if.app-id = 'com.apple.finder'
+run = ['layout floating', 'move-node-to-workspace 2']
+[[on-window-detected]]
+if.app-name-regex-substring = 'Chatter'
+run = 'layout tiling'
+"""
+
+fn does(text: str, chord: str, command: str) -> bool fails { BadConfig, BadCommand } {
+    let .Some(c) = parse_chord(chord) else { return false }
+    parse_config(text)?.bound("main", c) == [parse_command(command)?]
+}
+
+test "a new key keeps the comment and the place of its line" {
+    let out = edit_config(FILE, "rebind\tmain\talt-h\t123\t2")?
+    assert out == FILE.replace("alt-h = ", "alt-left = ")
+}
+
+test "a new key takes over from what had it" {
+    let out = edit_config(FILE, "rebind\tmain\talt-h\t38\t2")?
+    assert out.contains("alt-j = 'focus left' # keep me")
+    assert does(out, "alt-j", "focus left")?
+    assert !out.contains("focus down")
+}
+
+test "the same key again changes nothing" {
+    assert edit_config(FILE, "rebind\tmain\talt-h\t4\t2")? == FILE
+}
+
+test "binding adds a line and unbinding removes it" {
+    let out = edit_config(FILE, "bind\tmain\tfocus up\t40\t2")?
+    assert does(out, "alt-k", "focus up")?
+    assert edit_config(out, "unbind\tmain\talt-k")? == FILE
+}
+
+test "a file without any settings can take every kind of change" {
+    let out = ""
+    out = edit_config(out, "bind\tmain\tfocus up\t40\t2")?
+    out = edit_config(out, "gap\t\tinner\t8")?
+    out = edit_config(out, "set\taccordion-padding\t40")?
+    out = edit_config(out, "rule-add\tcom.apple.finder")?
+    let c = parse_config(out)?
+    assert c.inner_x.fallback == 8.0 && c.accordion_padding == 40.0 && c.rules.len() == 1
+    assert does(out, "alt-k", "focus up")?
+    assert c.warnings.is_empty()
+}
+
+test "keys that would stop you from typing are refused in main only" {
+    assert (try edit_config(FILE, "bind\tmain\tfocus up\t40\t0")).is_err()
+    assert (try edit_config(FILE, "bind\tmain\tfocus up\t40\t8")).is_err()
+    assert edit_config(FILE, "bind\tmain\tfocus up\t96\t0")?.contains("f5 = ")
+    assert edit_config(FILE, "bind\tservice\tfocus up\t40\t0")?.contains("k = ")
+    assert (try edit_config(FILE, "bind\tmain\tdance\t40\t2")).is_err()
+    assert (try edit_config(FILE, "unbind\tmain\talt-z")).is_err()
+}
+
+test "a gap can change for one display or for the others" {
+    let one = parse_config(edit_config(FILE, "gap\tBuilt-in Retina Display\touter\t10")?)?
+    assert one.gaps(laptop()).left == 10.0 && one.gaps(laptop()).top == 10.0
+    assert one.gaps(desk()).left == 32.0 && one.gaps(desk()).top == 0.0
+    let others = parse_config(edit_config(FILE, "gap\t\touter.left\t6")?)?
+    assert others.gaps(laptop()).left == 24.0 && others.gaps(desk()).left == 6.0
+}
+
+test "switches and choices are written" {
+    let off = edit_config(FILE, "set\tpointer-follows\t0")?
+    assert parse_config(off)?.on_monitor_changed.is_empty()
+    assert parse_config(edit_config(off, "set\tpointer-follows\t1")?)?.on_monitor_changed.len() == 1
+    assert parse_config(edit_config(FILE, "set\tdefault-root-container-layout\taccordion")?)?.root_mode == .Accordion
+    assert parse_config(edit_config(FILE, "set\tallow-exec\t1")?)?.allow_exec
+    assert (try edit_config(FILE, "set\twat\t1")).is_err()
+}
+
+test "a rule keeps its other commands" {
+    let tiled = edit_config(FILE, "rule-layout\t0\ttiling")?
+    assert tiled.contains("run = [\"layout tiling\", \"move-node-to-workspace 2\"]")
+    let anywhere = edit_config(tiled, "rule-workspace\t0\t")?
+    assert parse_config(anywhere)?.rules[0].commands.len() == 1
+    assert parse_config(edit_config(FILE, "rule-remove\t0")?)?.rules.len() == 1
+    assert (try edit_config(FILE, "rule-layout\t7\ttiling")).is_err()
+}
+
+test "the model lists keys, offers what has none, and marks taken keys" {
+    let c = parse_config(FILE)?
+    let taken: Vec<Chord> = [Chord { code: 38, mods: ALT }]
+    let model = settings_model(FILE, c, [laptop()], taken)
+    assert model.contains("key\tmain\tFocus and move\tFocus left\tFocus\tLeft\talt-h\t4\t2\tH\tfocus left\t0")
+    assert model.contains("key\tmain\tFocus and move\tFocus down\tFocus\tDown\talt-j\t38\t2\tJ\tfocus down\t1")
+    assert model.contains("key\tmain\tFocus and move\tFocus up\tFocus\tUp\t\t\t\t\tfocus up\t0")
+    assert model.contains("\tReload the config file\t\t\tesc\t53\t0\tEsc\treload-config; mode main\t0")
+    assert model.contains("gap\tBuilt-in Retina Display\tBuilt-in Retina Display\t12\t0\t24\t0\t0\t0")
+    assert model.contains("gap\t\tOther displays\t12\t0\t32\t0\t0\t0")
+    assert model.contains("rule\t0\tcom.apple.finder\t\t\tfloating\t2\t")
+    assert model.contains("rule\t1\t\tChatter\t\ttiling\t\t")
+    assert model.contains("set\tpointer-follows\t1")
+    assert model.contains("exec\topen -a Ghostty")
+}
+
+test "every key can be written and read back" {
+    for code in 0u32..127 {
+        let chord = Chord { code, mods: CTRL | ALT | SHIFT | CMD }
+        if chord.text() is .Some(text) { assert parse_chord(text) == .Some(chord) }
+    }
+}

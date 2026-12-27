@@ -1,0 +1,373 @@
+namespace core
+
+const CONFIG: str = """
+start-at-login = false
+accordion-padding = 30
+default-root-container-layout = 'tiles'
+default-root-container-orientation = 'auto'
+on-focused-monitor-changed = ['move-mouse monitor-lazy-center']
+[key-mapping]
+    preset = 'qwerty'
+[gaps]
+    inner.horizontal = 12
+    inner.vertical =   12
+    outer.left =       [{ monitor."Built-in Retina Display" = 24 }, 32]
+    outer.bottom =     [{ monitor."Built-in Retina Display" = 24 }, 32]
+    outer.top =        [{ monitor."Built-in Retina Display" = 24 }, 32]
+    outer.right =      [{ monitor."Built-in Retina Display" = 24 }, 32]
+[mode.main.binding]
+    alt-slash = 'layout tiles horizontal vertical'
+    alt-enter = 'fullscreen --no-outer-gaps'
+    alt-shift-h = 'move left'
+    alt-minus = 'resize smart -50'
+    alt-shift-semicolon = 'mode service'
+[mode.service.binding]
+    esc = ['reload-config', 'mode main']
+    shift-down = ['volume set 0', 'mode main']
+[[on-window-detected]]
+if.app-id = 'com.example.Browser'
+run = 'layout tiling'
+[[on-window-detected]]
+if.app-name-regex-substring = 'Chatter'
+if.window-title-regex-substring = 'Call'
+run = 'layout tiling'
+"""
+
+fn laptop() -> Monitor {
+    Monitor {
+        id: 1
+        name: "Built-in Retina Display"
+        main: true
+        frame: Rect { x: 0.0, y: 0.0, w: 1000.0, h: 800.0 }
+        visible: Rect { x: 0.0, y: 40.0, w: 1000.0, h: 760.0 }
+    }
+}
+
+fn desk() -> Monitor {
+    Monitor {
+        id: 2
+        name: "Studio Display"
+        main: false
+        frame: Rect { x: 1000.0, y: 0.0, w: 2000.0, h: 1200.0 }
+        visible: Rect { x: 1000.0, y: 0.0, w: 2000.0, h: 1200.0 }
+    }
+}
+
+fn window(id: u32) -> WindowInfo {
+    WindowInfo {
+        id
+        pid: 100
+        app_id: "test.app"
+        app_name: "Test"
+        title: "w$id"
+        dialog: false
+        frame: Rect { x: 100.0, y: 100.0, w: 300.0, h: 200.0 }
+    }
+}
+
+fn start(config: str, move monitors: Vec<Monitor>) -> Wm fails { BadConfig } {
+    let wm = Wm.new(parse_config(config)?)
+    wm.set_monitors(move monitors)
+    wm
+}
+
+/// Opens windows 1..=n one after another, each taking the focus.
+fn open(mut wm: Wm, n: u32) {
+    let fx: Vec<Effect> = []
+    for id in 1..=n {
+        wm.add_window(window(id), false)
+        wm.focus_reported(id, mut fx, 10_000)
+    }
+}
+
+fn key(mut wm: Wm, text: str) -> Vec<Effect> fails { BadCommand } {
+    let fx: Vec<Effect> = []
+    wm.run([parse_command(text)?], mut fx, 20_000)
+    fx
+}
+
+fn frame_of(places: Vec<Place>, id: u32) -> Rect {
+    for p in places { if p.id == id { return p.rect } }
+    Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+}
+
+fn order(mut wm: Wm) -> Vec<u32> {
+    let root = wm.root_of(wm.focus.clone())
+    wm.forest.windows(root)
+}
+
+test "an AeroSpace file loads without warnings" {
+    let c = parse_config(CONFIG)?
+    assert c.warnings == []
+    assert c.gaps(laptop()).left == 24.0
+    assert c.gaps(desk()).left == 32.0
+    assert c.gaps(desk()).inner_x == 12.0
+    assert c.bound("main", Chord { code: 4, mods: ALT | SHIFT }) == [Command.Move(.Left)]
+    assert c.bound("service", Chord { code: 125, mods: SHIFT }) == [Command.SetVolume(.Set(0)), Command.SwitchMode("main")]
+    assert c.bound("service", Chord { code: 4, mods: ALT | SHIFT }) == []
+    assert c.rules.len() == 2
+}
+
+test "window rules match without regard to case" {
+    let c = parse_config(CONFIG)?
+    let w = window(1)
+    w.app_name = "chatter"
+    assert !c.rules[1].applies(w)
+    w.title = "design call"
+    assert c.rules[1].applies(w)
+}
+
+test "unknown settings warn and keep the rest" {
+    let c = parse_config("wat = 1\n[mode.main.binding]\nalt-h = 'dance'\nalt-nope = 'focus left'\nalt-l = 'focus right'\n")?
+    assert c.warnings.len() == 3
+    assert c.modes[0].bindings.len() == 1
+}
+
+test "a rule with a broken pattern matches nothing" {
+    let c = parse_config("[[on-window-detected]]\nif.app-name-regex-substring = '('\nrun = 'layout floating'\n")?
+    assert c.rules.len() == 0 && c.warnings.len() == 1
+}
+
+test "two windows share the screen inside the gaps" {
+    let wm = start(CONFIG, [laptop()])?
+    open(mut wm, 2)
+    let p = wm.plan()
+    assert frame_of(p, 1) == Rect { x: 24.0, y: 64.0, w: 470.0, h: 712.0 }
+    assert frame_of(p, 2) == Rect { x: 506.0, y: 64.0, w: 470.0, h: 712.0 }
+    assert wm.plan() == []
+}
+
+test "switching workspace moves windows once and never resizes them" {
+    let wm = start(CONFIG, [laptop()])?
+    open(mut wm, 2)
+    let _ = wm.plan()
+    let _ = key(mut wm, "move-node-to-workspace T")?
+    let _ = wm.plan()
+    let fx = key(mut wm, "workspace T")?
+    assert fx == [Effect.Focus(2)]
+    let p = wm.plan()
+    assert p.len() == 2
+    assert p[0].id == 2 && !p[0].hidden && p[0].moved && !p[0].resized
+    assert p[1].id == 1 && p[1].hidden && p[1].moved && !p[1].resized
+    assert key(mut wm, "workspace-back-and-forth")? == [Effect.Focus(1)]
+    for q in wm.plan() { assert q.moved && !q.resized }
+}
+
+test "an empty workspace takes the keyboard away from hidden windows" {
+    let wm = start(CONFIG, [laptop()])?
+    open(mut wm, 1)
+    assert key(mut wm, "workspace 5")? == [Effect.Focus(0)]
+}
+
+test "a hidden window keeps one point on its own display only" {
+    let all: Vec<Monitor> = [laptop(), desk()]
+    let size = Rect { x: 0.0, y: 0.0, w: 400.0, h: 300.0 }
+    // The desk display is on the right, so the laptop hides to the left.
+    assert parked(size, laptop(), all) == Rect { x: -399.0, y: 799.0, w: 400.0, h: 300.0 }
+    assert parked(size, desk(), all) == Rect { x: 2999.0, y: 1199.0, w: 400.0, h: 300.0 }
+}
+
+test "focus follows direction and stops at the edge" {
+    let wm = start(CONFIG, [laptop()])?
+    open(mut wm, 3)
+    assert key(mut wm, "focus right")? == []
+    assert key(mut wm, "focus left")? == [Effect.Focus(2)]
+    assert key(mut wm, "focus left")? == [Effect.Focus(1)]
+    assert key(mut wm, "focus up")? == []
+}
+
+test "move swaps siblings, then leaves the row for a new container" {
+    let wm = start(CONFIG, [laptop()])?
+    open(mut wm, 3)
+    let _ = key(mut wm, "move left")?
+    assert order(mut wm) == [1, 3, 2]
+    let _ = key(mut wm, "move down")?
+    assert order(mut wm) == [1, 2, 3]
+    let p = wm.plan()
+    assert frame_of(p, 3).w == 952.0
+    assert frame_of(p, 1).w == 470.0
+}
+
+test "join-with stacks two windows and closing one undoes it" {
+    let wm = start(CONFIG, [laptop()])?
+    open(mut wm, 3)
+    let _ = key(mut wm, "join-with left")?
+    let p = wm.plan()
+    assert frame_of(p, 2).x == frame_of(p, 3).x
+    assert frame_of(p, 3).y > frame_of(p, 2).y
+    let fx: Vec<Effect> = []
+    wm.remove_window(3, mut fx, 30_000)
+    assert fx == [Effect.Focus(2)]
+    assert frame_of(wm.plan(), 2).h == 712.0
+}
+
+test "resize moves the shared edge and refuses to crush a neighbour" {
+    let wm = start(CONFIG, [laptop()])?
+    open(mut wm, 2)
+    let _ = key(mut wm, "resize smart +50")?
+    assert frame_of(wm.plan(), 2).w == 520.0
+    let _ = key(mut wm, "resize smart +500")?
+    assert wm.plan() == []
+    let _ = key(mut wm, "balance-sizes")?
+    assert frame_of(wm.plan(), 2).w == 470.0
+}
+
+test "layout toggles, and accordion windows overlap" {
+    let wm = start(CONFIG, [laptop()])?
+    open(mut wm, 2)
+    let _ = key(mut wm, "layout tiles horizontal vertical")?
+    assert frame_of(wm.plan(), 2).y == 426.0
+    let _ = key(mut wm, "layout accordion horizontal vertical")?
+    let p = wm.plan()
+    assert frame_of(p, 1) == Rect { x: 24.0, y: 64.0, w: 952.0, h: 682.0 }
+    assert frame_of(p, 2) == Rect { x: 24.0, y: 94.0, w: 952.0, h: 682.0 }
+}
+
+test "fullscreen covers the gaps and toggles back" {
+    let wm = start(CONFIG, [laptop()])?
+    open(mut wm, 2)
+    let _ = wm.plan()
+    let _ = key(mut wm, "fullscreen --no-outer-gaps")?
+    assert frame_of(wm.plan(), 2) == laptop().visible
+    let _ = key(mut wm, "fullscreen --no-outer-gaps")?
+    assert frame_of(wm.plan(), 2).w == 470.0
+}
+
+test "floating windows keep their place across a switch" {
+    let wm = start(CONFIG, [laptop()])?
+    open(mut wm, 1)
+    let _ = wm.plan()
+    let _ = key(mut wm, "layout floating tiling")?
+    let spot = Rect { x: 200.0, y: 210.0, w: 320.0, h: 240.0 }
+    wm.dropped(1, spot, 300.0, 220.0)
+    assert wm.plan() == []
+    let _ = key(mut wm, "workspace 2")?
+    let _ = wm.plan()
+    let _ = key(mut wm, "workspace 1")?
+    assert frame_of(wm.plan(), 1) == spot
+}
+
+test "a late focus report cannot undo a workspace switch" {
+    let wm = start(CONFIG, [laptop()])?
+    open(mut wm, 1)
+    let _ = key(mut wm, "workspace 2")?
+    let fx: Vec<Effect> = []
+    wm.focus_reported(1, mut fx, 20_100)
+    assert wm.focus == "2"
+    wm.focus_reported(1, mut fx, 21_000)
+    assert wm.focus == "1"
+}
+
+test "a hidden window that comes back is hidden again, up to a limit" {
+    let wm = start(CONFIG, [laptop()])?
+    open(mut wm, 1)
+    let _ = wm.plan()
+    let _ = key(mut wm, "workspace 2")?
+    let _ = wm.plan()
+    let stray = Rect { x: 50.0, y: 50.0, w: 300.0, h: 200.0 }
+    for _ in 0..3 {
+        wm.moved(1, stray)
+        assert wm.plan().len() == 1
+    }
+    wm.moved(1, stray)
+    assert wm.plan() == []
+}
+
+test "a parked window that macOS nudges up is left alone" {
+    let wm = start(CONFIG, [laptop()])?
+    open(mut wm, 1)
+    let _ = key(mut wm, "workspace 2")?
+    let at = frame_of(wm.plan(), 1)
+    wm.moved(1, Rect { y: at.y - 40.0, ..at })
+    assert wm.plan().is_empty()
+}
+
+test "workspaces travel between displays and survive an unplugged one" {
+    let wm = start(CONFIG, [laptop(), desk()])?
+    open(mut wm, 1)
+    let _ = wm.plan()
+    let fx = key(mut wm, "move-workspace-to-monitor --wrap-around next")?
+    assert fx == [Effect.Mouse { rect: desk().frame, lazy: true }]
+    assert frame_of(wm.plan(), 1).x == 1032.0
+    wm.set_monitors([laptop()])
+    let _ = key(mut wm, "workspace 1")?
+    assert frame_of(wm.plan(), 1).x == 24.0
+    wm.set_monitors([laptop(), desk()])
+    assert wm.plan().len() == 1
+    assert wm.showing("1") is .Some(0)
+}
+
+test "dragging an edge resizes and dropping on a tile swaps" {
+    let wm = start(CONFIG, [laptop()])?
+    open(mut wm, 2)
+    let _ = wm.plan()
+    wm.dropped(1, Rect { x: 24.0, y: 64.0, w: 570.0, h: 712.0 }, 594.0, 300.0)
+    assert frame_of(wm.plan(), 2).w == 370.0
+    wm.dropped(1, Rect { x: 500.0, y: 64.0, w: 570.0, h: 712.0 }, 800.0, 300.0)
+    assert order(mut wm) == [2, 1]
+    assert wm.plan().len() == 2
+}
+
+test "leaving puts hidden windows back on screen" {
+    let wm = start(CONFIG, [laptop()])?
+    open(mut wm, 1)
+    let _ = key(mut wm, "workspace 2")?
+    let _ = wm.plan()
+    let out = wm.release()
+    assert out.len() == 1
+    assert out[0].rect.overlap(laptop().visible) > 1000.0
+}
+
+test "shell commands are off unless the file allows them" {
+    let line = "[mode.main.binding]\nalt-t = ['exec-and-forget open -a Notes', 'workspace 1']\nalt-n = 'exec-and-forget open -a Notes'\n"
+    let off = parse_config(line)?
+    assert !off.allow_exec
+    assert off.exec_lines() == ["open -a Notes"]
+    assert parse_config("allow-exec = true\n$line")?.allow_exec
+}
+
+test "the overview lists workspaces in use, each app once" {
+    let wm = start(CONFIG, [laptop()])?
+    open(mut wm, 2)
+    let _ = key(mut wm, "workspace T")?
+    assert wm.overview() == [
+        Summary { name: "1", focused: false, shown: false, pids: [100] },
+        Summary { name: "T", focused: true, shown: true, pids: [] },
+    ]
+    let _ = key(mut wm, "workspace 1")?
+    assert wm.overview().len() == 1
+}
+
+/// Any sequence of commands must keep every window in exactly one tree, inside its display.
+test "random commands never lose or overlap a tile" (seed: u64, mut t: std.Tape) {
+    let words = [
+        "focus left", "focus down", "focus up", "focus right", "move left", "move down", "move up", "move right",
+        "join-with left", "join-with down", "join-with up", "join-with right", "resize smart +50",
+        "resize smart -50", "balance-sizes", "flatten-workspace-tree", "layout tiles horizontal vertical",
+        "layout floating tiling", "workspace 2", "workspace 1", "workspace-back-and-forth",
+        "move-node-to-workspace 2", "move-node-to-workspace 1", "move-workspace-to-monitor --wrap-around next",
+    ]
+    let wm = start(CONFIG, [laptop(), desk()])?
+    open(mut wm, 5)
+    for _ in 0..25 {
+        let _ = key(mut wm, words[t.pick(words.len())])?
+        let _ = wm.plan()
+        let tiled: u64 = 0
+        for w in wm.wins.values() {
+            let count: u64 = 0
+            for ws in wm.workspaces {
+                for id in wm.forest.windows(ws.root) { if id == w.info.id { count += 1 } }
+            }
+            assert count == (if w.floating { 0 } else { 1 })
+            if w.floating || wm.showing(w.workspace) is .None { continue }
+            tiled += 1
+            let .Some(a) = wm.applied.lookup(w.info.id) else { return }
+            for v in wm.wins.values() {
+                if v.info.id == w.info.id || v.floating || v.workspace != w.workspace { continue }
+                let .Some(b) = wm.applied.lookup(v.info.id) else { return }
+                assert a.overlap(b) == 0.0
+            }
+        }
+        assert tiled <= 5
+    }
+}

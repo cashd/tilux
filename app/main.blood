@@ -1,0 +1,276 @@
+namespace tilux
+
+const HELP: str = """
+Tilux, a tiling window manager for macOS.
+
+  tilux                 start
+  tilux --timing        start, and print how long each change takes
+  tilux --settings      open only the settings window, without managing any windows
+  tilux --check [FILE]  read the config, list what it would skip, and exit
+
+It reads ~/.config/tilux/tilux.toml, or ~/.aerospace.toml when that does not exist.
+"""
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+    provide { Mac } { start() }
+}
+
+priv fn start() -> u8 needs { Mac, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+    let args = std.os.args()
+    let first = if args.len() > 0 { args[0].clone() } else { "" }
+    if first == "--help" {
+        say(HELP)
+        return 0
+    }
+    let home = std.sys.Env.var("HOME") ?? ""
+    let own = "$home/.config/tilux/tilux.toml"
+    let path = if first == "--check" && args.len() > 1 {
+        args[1].clone()
+    } else if std.sys.Fs.exists(own) ?? false {
+        own.clone()
+    } else {
+        "$home/.aerospace.toml"
+    }
+    // The settings window can start from nothing and write the first file.
+    let blank = first == "--settings" && !(std.sys.Fs.exists(path) ?? true)
+    let config = core.Config.empty()
+    if !blank {
+        match try load(path) {
+            .Ok(c) => config = c,
+            .Err(e) => {
+                say("$path: ${e.why}")
+                return 1
+            },
+        }
+    }
+    say("config: $path")
+    for w in config.warnings { say("  skipped: $w") }
+    report_exec(config, [])
+    if first == "--check" { return 0 }
+    if first == "--settings" {
+        settings_only(config, source_of(path, own))
+        return 0
+    }
+    if Mac.aerospace_running() != 0 {
+        say("AeroSpace is running. Quit it first, because two window managers undo each other's work.")
+        return 1
+    }
+    if Mac.trusted(1) == 0 {
+        say("Waiting for access. Add Tilux in System Settings > Privacy & Security > System & App Protection Override (Accessibility before macOS 27.3).")
+        Mac.wait_for_trust()
+    }
+    manage(config, source_of(path, own), first == "--timing")
+    0
+}
+
+priv fn say(line: str) needs { std.sys.Stdio } { std.sys.Stdio.eprintln(line) }
+
+priv fn load(path: str) -> core.Config needs { Mac, std.sys.Fs } fails { core.BadConfig } {
+    let text = std.sys.Fs.read_text(path) catch { _ => fail core.BadConfig { why: "cannot be read" } }
+    let config = core.parse_config(text)?
+    if config.allow_exec && Mac.only_mine(path) == 0 {
+        config.allow_exec = false
+        config.warnings.push("allow-exec: another user could change this file or a folder above it")
+    }
+    config
+}
+
+/// Prints each shell command that is not in `known`, so a new one never goes unnoticed.
+priv fn report_exec(config: core.Config, known: Vec<str>) needs { std.sys.Stdio } {
+    for line in config.exec_lines() {
+        if !config.allow_exec {
+            say("  skipped: exec-and-forget $line (off unless allow-exec = true)")
+        } else if !known.contains(line) {
+            say("  may run: $line")
+        }
+    }
+}
+
+/// Runs until the person quits: wait for an event, update the state, apply what changed.
+priv fn manage(move config: core.Config, move source: Source, timing: bool) needs { Mac, std.sys.Fs, std.sys.Stdio } {
+    let startup = config.after_startup.clone()
+    let wm = core.Wm.new(move config)
+    let s = move source
+    Mac.start(1)
+    wm.set_monitors(monitors())
+    bind_keys(wm, mut s)
+    let fx: Vec<core.Effect> = []
+    wm.run(startup, mut fx, Mac.now_ms())
+    settle(mut wm, fx, mut s, timing)
+    let text: Vec<u8> = Vec.filled(8192, 0)
+    let event = no_event()
+    while true {
+        Mac.next(mut event, mut text)
+        let now = Mac.now_ms()
+        let rect = core.Rect { x: event.x, y: event.y, w: event.w, h: event.h }
+        fx.clear()
+        match event.kind {
+            1 => wm.add_window(describe(event, text), event.flags & 2 != 0),
+            2 => wm.remove_window(event.id, mut fx, now),
+            3 => wm.focus_reported(event.id, mut fx, now),
+            4 => wm.run(wm.config.bound(wm.mode, core.Chord { code: event.id, mods: event.flags }), mut fx, now),
+            5 => wm.set_monitors(monitors()),
+            6 => wm.dropped(event.id, rect, event.px, event.py),
+            7 => wm.moved(event.id, rect),
+            8 => break,
+            9 => fx.push(.ReloadConfig),
+            10 => wm.run([core.Command.Workspace(describe(event, text).title)], mut fx, now),
+            11 => {
+                let op = describe(event, text).title
+                match op {
+                    "open" | "closed" => {},
+                    "record" => Mac.unbind_all(),
+                    "recorded" => bind_keys(wm, mut s),
+                    "reload" => fx.push(.ReloadConfig),
+                    _ => if change(mut s, op) { fx.push(.ReloadConfig) },
+                }
+            },
+            _ => {},
+        }
+        settle(mut wm, fx, mut s, timing)
+        // Events of windows do not change settings, and there are many of them.
+        if Mac.settings_visible() != 0 && (event.kind == 5 || event.kind == 9 || event.kind == 11 || reloads(fx)) {
+            show_settings(s, wm.config)
+        }
+    }
+    let _ = Mac.apply(raw(wm.release()), 0, 0)
+}
+
+priv fn reloads(fx: Vec<core.Effect>) -> bool {
+    for f in fx { if f is .ReloadConfig { return true } }
+    false
+}
+
+priv fn no_event() -> RawEvent {
+    RawEvent { kind: 0, id: 0, flags: 0, pid: 0, x: 0.0, y: 0.0, w: 0.0, h: 0.0, px: 0.0, py: 0.0, app_id_len: 0, app_name_len: 0, title_len: 0, pad: 0 }
+}
+
+priv fn describe(e: RawEvent, text: [u8]) -> core.WindowInfo {
+    let a = e.app_id_len.to_u64()
+    let b = a + e.app_name_len.to_u64()
+    let c = b + e.title_len.to_u64()
+    core.WindowInfo {
+        id: e.id
+        pid: e.pid
+        app_id: std.text.from_utf8_lossy(text[0..a])
+        app_name: std.text.from_utf8_lossy(text[a..b])
+        title: std.text.from_utf8_lossy(text[b..c])
+        dialog: e.flags & 1 != 0
+        frame: core.Rect { x: e.x, y: e.y, w: e.w, h: e.h }
+    }
+}
+
+priv fn monitors() -> Vec<core.Monitor> needs { Mac } {
+    let out: Vec<core.Monitor> = []
+    let name: Vec<u8> = Vec.filled(256, 0)
+    for i in 0..Mac.monitor_count() {
+        let m = RawMonitor { id: 0, main: 0, x: 0.0, y: 0.0, w: 0.0, h: 0.0, vx: 0.0, vy: 0.0, vw: 0.0, vh: 0.0, name_len: 0, pad: 0 }
+        Mac.monitor(i, mut m, mut name)
+        if m.id == 0 { continue }
+        out.push(core.Monitor {
+            id: m.id
+            name: std.text.from_utf8_lossy(name[0..m.name_len.to_u64()])
+            main: m.main != 0
+            frame: core.Rect { x: m.x, y: m.y, w: m.w, h: m.h }
+            visible: core.Rect { x: m.vx, y: m.vy, w: m.vw, h: m.vh }
+        })
+    }
+    out
+}
+
+priv fn raw(places: Vec<core.Place>) -> Vec<RawPlace> {
+    let out: Vec<RawPlace> = []
+    for p in places {
+        let flags: u32 = 0
+        if p.moved { flags = flags | 1 }
+        if p.resized { flags = flags | 2 }
+        if p.hidden { flags = flags | 4 }
+        out.push(RawPlace { id: p.id, flags, x: p.rect.x, y: p.rect.y, w: p.rect.w, h: p.rect.h })
+    }
+    out
+}
+
+/// Applies the new layout together with the last focus request, then the other effects.
+priv fn settle(mut wm: core.Wm, fx: Vec<core.Effect>, mut s: Source, timing: bool) needs { Mac, std.sys.Fs, std.sys.Stdio } {
+    let change_focus: u8 = 0
+    let focus: u32 = 0
+    for f in fx {
+        if f is .Focus(id) {
+            change_focus = 1
+            focus = id
+        }
+    }
+    let places = raw(wm.plan())
+    if !places.is_empty() || change_focus != 0 {
+        let took = Mac.apply(places, change_focus, focus)
+        if timing { say("${places.len()} windows in $took us, workspace ${wm.focus}") }
+    }
+    for f in fx {
+        match f {
+            .Focus(_) => {},
+            .Close(id) => Mac.close(id),
+            .Exec(line) => if wm.config.allow_exec { Mac.exec(line) },
+            .SetVolume(v) => Mac.exec(volume_script(v)),
+            .Mouse { rect, lazy } => Mac.mouse(rect.x, rect.y, rect.w, rect.h, if lazy { 1 } else { 0 }),
+            .Rebind => bind_keys(wm, mut s),
+            .ReloadConfig => reload(mut wm, mut s),
+        }
+    }
+    let label = if wm.mode == "main" { wm.focus.clone() } else { "${wm.focus} [${wm.mode}]" }
+    Mac.title(label)
+    Mac.workspaces(panel_rows(wm.overview()))
+}
+
+/// One line per workspace, in the form that `native/panel.m` reads.
+priv fn panel_rows(list: Vec<core.Summary>) -> str {
+    let out = ""
+    for s in list {
+        if !out.is_empty() { out.push("\n") }
+        let state = if s.focused { "2" } else if s.shown { "1" } else { "0" }
+        out.push("${s.name}\t$state\t")
+        for i in 0..s.pids.len() { out.push(if i == 0 { "${s.pids[i]}" } else { " ${s.pids[i]}" }) }
+    }
+    out
+}
+
+priv fn reload(mut wm: core.Wm, mut s: Source) needs { Mac, std.sys.Fs, std.sys.Stdio } {
+    match try load(s.path) {
+        .Ok(c) => {
+            for w in c.warnings { say("  skipped: $w") }
+            let known: Vec<str> = if wm.config.allow_exec { wm.config.exec_lines() } else { [] }
+            report_exec(c, known)
+            wm.reconfigure(c)
+            bind_keys(wm, mut s)
+            let _ = Mac.apply(raw(wm.plan()), 0, 0)
+        },
+        .Err(e) => {
+            say("${s.path}: ${e.why}. Keeping the old config.")
+            Mac.settings_note("The config file has a mistake, so nothing changed. ${e.why}")
+        },
+    }
+}
+
+priv fn bind_keys(wm: core.Wm, mut s: Source) needs { Mac, std.sys.Stdio } {
+    Mac.unbind_all()
+    s.taken = []
+    for m in wm.config.modes {
+        if m.name != wm.mode { continue }
+        for b in m.bindings {
+            if Mac.bind(b.chord.code, b.chord.mods) == 0 {
+                say("another app owns ${b.chord.text() ?? "a key"}")
+                s.taken.push(b.chord)
+            }
+        }
+    }
+}
+
+priv fn volume_script(v: core.Volume) -> str {
+    let level = "output volume of (get volume settings)"
+    let action = match v {
+        .Up => "set volume output volume ($level + 6)",
+        .Down => "set volume output volume ($level - 6)",
+        .Set(n) => "set volume output volume $n",
+        .ToggleMute => "set volume output muted not (output muted of (get volume settings))",
+    }
+    "osascript -e '$action'"
+}

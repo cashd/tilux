@@ -1,0 +1,88 @@
+namespace core
+
+pub const CMD: u32 = 1
+pub const ALT: u32 = 2
+pub const CTRL: u32 = 4
+pub const SHIFT: u32 = 8
+
+/// A key press: macOS virtual key code (US layout positions) and held modifiers.
+@derive(Copy, Eq, Show)
+pub struct Chord {
+    pub code: u32
+    pub mods: u32
+}
+
+const NAMES: [(str, u32); 94] = [
+    ("a", 0), ("s", 1), ("d", 2), ("f", 3), ("h", 4), ("g", 5), ("z", 6), ("x", 7), ("c", 8), ("v", 9),
+    ("sectionSign", 10), ("b", 11), ("q", 12), ("w", 13), ("e", 14), ("r", 15), ("y", 16), ("t", 17),
+    ("1", 18), ("2", 19), ("3", 20), ("4", 21), ("6", 22), ("5", 23), ("equal", 24), ("9", 25), ("7", 26),
+    ("minus", 27), ("8", 28), ("0", 29), ("rightSquareBracket", 30), ("o", 31), ("u", 32),
+    ("leftSquareBracket", 33), ("i", 34), ("p", 35), ("enter", 36), ("l", 37), ("j", 38), ("quote", 39),
+    ("k", 40), ("semicolon", 41), ("backslash", 42), ("comma", 43), ("slash", 44), ("n", 45), ("m", 46),
+    ("period", 47), ("tab", 48), ("space", 49), ("backtick", 50), ("backspace", 51), ("esc", 53),
+    ("f17", 64), ("keypadDecimalMark", 65), ("keypadMultiply", 67), ("keypadPlus", 69), ("keypadClear", 71),
+    ("keypadDivide", 75), ("keypadEnter", 76), ("keypadMinus", 78), ("f18", 79), ("f19", 80),
+    ("keypadEqual", 81), ("keypad0", 82), ("keypad1", 83), ("keypad2", 84), ("keypad3", 85),
+    ("keypad4", 86), ("keypad5", 87), ("keypad6", 88), ("keypad7", 89), ("f20", 90), ("keypad8", 91),
+    ("keypad9", 92), ("f5", 96), ("f6", 97), ("f7", 98), ("f3", 99), ("f8", 100), ("f9", 101), ("f11", 103),
+    ("f13", 105), ("f16", 106), ("f14", 107), ("f10", 109), ("f12", 111), ("f15", 113), ("home", 115),
+    ("pageUp", 116), ("forwardDelete", 117), ("f4", 118), ("end", 119), ("f2", 120),
+]
+
+const REST: [(str, u32); 6] = [("pageDown", 121), ("f1", 122), ("left", 123), ("right", 124), ("down", 125), ("up", 126)]
+
+/// Reads a binding such as `alt-shift-h`. Answers `.None` for a key it does not know.
+pub fn parse_chord(text: str) -> Option<Chord> {
+    let parts = text.split("-")
+    let mods: u32 = 0
+    for i in 0..parts.len() {
+        if i + 1 == parts.len() { break }
+        match parts[i] {
+            "cmd" => mods = mods | CMD,
+            "alt" => mods = mods | ALT,
+            "ctrl" => mods = mods | CTRL,
+            "shift" => mods = mods | SHIFT,
+            _ => return .None,
+        }
+    }
+    let key = parts[parts.len() - 1]
+    for entry in NAMES { if entry.0 == key { return .Some(Chord { code: entry.1, mods }) } }
+    for entry in REST { if entry.0 == key { return .Some(Chord { code: entry.1, mods }) } }
+    .None
+}
+
+/// The config name of a key, or `.None` for a key that cannot be bound.
+pub fn key_name(code: u32) -> Option<str> {
+    for entry in NAMES { if entry.1 == code { return .Some(entry.0.clone()) } }
+    for entry in REST { if entry.1 == code { return .Some(entry.0.clone()) } }
+    .None
+}
+
+/// Writes a chord the way a config file does, such as `alt-shift-h`.
+pub fn Chord.text(c: Chord) -> Option<str> {
+    let .Some(key) = key_name(c.code) else { return .None }
+    let out = ""
+    if c.mods & CTRL != 0 { out.push("ctrl-") }
+    if c.mods & ALT != 0 { out.push("alt-") }
+    if c.mods & SHIFT != 0 { out.push("shift-") }
+    if c.mods & CMD != 0 { out.push("cmd-") }
+    out.push(key)
+    .Some(out)
+}
+
+const CAPS: [(str, str); 29] = [
+    ("left", "←"), ("right", "→"), ("up", "↑"), ("down", "↓"), ("enter", "Return"), ("space", "Space"),
+    ("tab", "Tab"), ("esc", "Esc"), ("backspace", "⌫"), ("forwardDelete", "⌦"), ("minus", "-"), ("equal", "="),
+    ("leftSquareBracket", "["), ("rightSquareBracket", "]"), ("quote", "'"), ("semicolon", ";"), ("backslash", "\\"),
+    ("comma", ","), ("slash", "/"), ("period", "."), ("backtick", "`"), ("sectionSign", "§"), ("pageUp", "Page Up"),
+    ("pageDown", "Page Down"), ("home", "Home"), ("end", "End"), ("keypadEnter", "Num Enter"), ("keypadPlus", "Num +"),
+    ("keypadMinus", "Num -"),
+]
+
+/// What is printed on the key.
+pub fn key_cap(code: u32) -> str {
+    let name = key_name(code) ?? "?"
+    for entry in CAPS { if entry.0 == name { return entry.1.clone() } }
+    if name.starts_with("keypad") { return "Num ${name[6..]}" }
+    name.upper()
+}

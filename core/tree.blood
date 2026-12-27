@@ -1,0 +1,333 @@
+namespace core
+
+/// A container when `window` is 0, otherwise a leaf that holds one window.
+pub struct Node {
+    pub parent: u64
+    pub window: u32
+    pub axis: Axis
+    pub mode: Mode
+    pub weight: f64
+    pub kids: Vec<u64>
+}
+
+/// Every workspace's tiling tree in one slab. A node id is its slot, and slot 0 means "none".
+pub struct Forest {
+    pub nodes: Vec<Node>
+    free: Vec<u64>
+    /// When each window was last focused. A larger number is more recent.
+    seen: Map<u32, u64>
+    clock: u64
+}
+
+priv fn blank() -> Node {
+    Node { parent: 0, window: 0, axis: .Horizontal, mode: .Tiles, weight: 1.0, kids: [] }
+}
+
+pub fn Forest.new() -> Forest {
+    Forest { nodes: [blank()], free: [], seen: Map.new(), clock: 0 }
+}
+
+pub fn Forest.container(mut f: Forest, axis: Axis, mode: Mode) -> u64 {
+    f.put(Node { axis, mode, ..blank() })
+}
+
+pub fn Forest.leaf(mut f: Forest, window: u32) -> u64 {
+    f.put(Node { window, ..blank() })
+}
+
+priv fn Forest.put(mut f: Forest, move node: Node) -> u64 {
+    let slot = f.free.pop() ?? 0
+    if slot == 0 {
+        f.nodes.push(move node)
+        f.nodes.len() - 1
+    } else {
+        f.nodes[slot] = move node
+        slot
+    }
+}
+
+/// Frees a node that is no longer attached to a parent.
+priv fn Forest.drop(mut f: Forest, id: u64) {
+    f.nodes[id] = blank()
+    f.free.push(id)
+}
+
+pub fn Forest.touch(mut f: Forest, window: u32) {
+    f.clock += 1
+    f.seen.insert(window, f.clock)
+}
+
+pub fn Forest.forget(mut f: Forest, window: u32) {
+    let _ = f.seen.remove(window)
+}
+
+pub fn Forest.last_seen(f: Forest, window: u32) -> u64 { f.seen.lookup(window) ?? 0 }
+
+pub fn Forest.is_leaf(f: Forest, id: u64) -> bool { f.nodes[id].window != 0 }
+
+/// Position of `id` among its parent's children.
+pub fn Forest.index(f: Forest, id: u64) -> u64 {
+    let parent = f.nodes[id].parent
+    for i in 0..f.nodes[parent].kids.len() {
+        if f.nodes[parent].kids[i] == id { return i }
+    }
+    0
+}
+
+/// Puts `id` under `parent` at `index` with an average share of the space.
+pub fn Forest.attach(mut f: Forest, id: u64, parent: u64, index: u64) {
+    let n = f.nodes[parent].kids.len()
+    let sum = 0.0
+    for i in 0..n { sum += f.nodes[f.nodes[parent].kids[i]].weight }
+    f.nodes[id].weight = if n == 0 { 1.0 } else { sum / n.to_f64() }
+    f.nodes[id].parent = parent
+    let slot = if index > n { n } else { index }
+    f.nodes[parent].kids.insert(slot, id) ?? ()
+}
+
+/// Detaches `id` and returns the index it had.
+pub fn Forest.detach(mut f: Forest, id: u64) -> u64 {
+    let parent = f.nodes[id].parent
+    let index = f.index(id)
+    let _ = f.nodes[parent].kids.remove(index) ?? 0
+    f.nodes[id].parent = 0
+    index
+}
+
+/// Detaches and frees a leaf.
+pub fn Forest.prune(mut f: Forest, id: u64) {
+    let _ = f.detach(id)
+    f.drop(id)
+}
+
+/// Windows below `id`, in reading order.
+pub fn Forest.windows(f: Forest, id: u64) -> Vec<u32> {
+    let out: Vec<u32> = []
+    f.collect(id, mut out)
+    out
+}
+
+priv fn Forest.collect(f: Forest, id: u64, mut out: Vec<u32>) {
+    if f.is_leaf(id) {
+        out.push(f.nodes[id].window)
+        return
+    }
+    for i in 0..f.nodes[id].kids.len() { f.collect(f.nodes[id].kids[i], mut out) }
+}
+
+/// The leaf for `window` below `id`, or 0.
+pub fn Forest.find(f: Forest, id: u64, window: u32) -> u64 {
+    if f.nodes[id].window == window { return id }
+    for i in 0..f.nodes[id].kids.len() {
+        let hit = f.find(f.nodes[id].kids[i], window)
+        if hit != 0 { return hit }
+    }
+    0
+}
+
+priv fn Forest.recency(f: Forest, id: u64) -> u64 {
+    if f.is_leaf(id) { return f.last_seen(f.nodes[id].window) }
+    let best: u64 = 0
+    for i in 0..f.nodes[id].kids.len() {
+        let r = f.recency(f.nodes[id].kids[i])
+        if r > best { best = r }
+    }
+    best
+}
+
+/// The child of `id` whose windows were focused last, or 0 when it has none.
+pub fn Forest.recent_kid(f: Forest, id: u64) -> u64 {
+    let best: u64 = 0
+    let score: u64 = 0
+    for i in 0..f.nodes[id].kids.len() {
+        let kid = f.nodes[id].kids[i]
+        let r = f.recency(kid)
+        if best == 0 || r > score {
+            best = kid
+            score = r
+        }
+    }
+    best
+}
+
+/// The most recently focused leaf below `id`, or 0 for an empty container.
+pub fn Forest.recent_leaf(f: Forest, id: u64) -> u64 {
+    let at = id
+    while at != 0 && !f.is_leaf(at) { at = f.recent_kid(at) }
+    at
+}
+
+/// Closest ancestor-or-self of `id` with a sibling in direction `dir`, or 0.
+priv fn Forest.movable(f: Forest, id: u64, dir: Dir) -> u64 {
+    let at = id
+    while f.nodes[at].parent != 0 {
+        let parent = f.nodes[at].parent
+        if f.nodes[parent].axis == dir.axis() {
+            let i = f.index(at)
+            if if dir.forward() { i + 1 < f.nodes[parent].kids.len() } else { i > 0 } { return at }
+        }
+        at = parent
+    }
+    0
+}
+
+priv fn Forest.sibling(f: Forest, id: u64, dir: Dir) -> u64 {
+    let i = f.index(id)
+    let parent = f.nodes[id].parent
+    f.nodes[parent].kids[if dir.forward() { i + 1 } else { i - 1 }]
+}
+
+/// The window that focus lands on when it moves from `leaf` towards `dir`, or 0 at the edge.
+pub fn Forest.neighbour(f: Forest, leaf: u64, dir: Dir) -> u32 {
+    let from = f.movable(leaf, dir)
+    if from == 0 { return 0 }
+    f.nodes[f.recent_leaf(f.sibling(from, dir))].window
+}
+
+/// Moves a leaf one step. Returns the root, which is new when the leaf left the old one's edge.
+pub fn Forest.shift(mut f: Forest, root: u64, leaf: u64, dir: Dir) -> u64 {
+    let parent = f.nodes[leaf].parent
+    if f.nodes[parent].axis == dir.axis() && f.movable(leaf, dir) == leaf {
+        let target = f.sibling(leaf, dir)
+        if f.is_leaf(target) {
+            let i = f.index(leaf)
+            let j = if dir.forward() { i + 1 } else { i - 1 }
+            f.nodes[parent].kids[i] = target
+            f.nodes[parent].kids[j] = leaf
+            return root
+        }
+        f.enter(leaf, target, dir)
+        return root
+    }
+    // Leave this container: land next to the first ancestor that runs along `dir`.
+    let at = parent
+    while f.nodes[at].parent != 0 {
+        let above = f.nodes[at].parent
+        if f.nodes[above].axis == dir.axis() {
+            let i = f.index(at)
+            let _ = f.detach(leaf)
+            f.attach(leaf, above, if dir.forward() { i + 1 } else { i })
+            return root
+        }
+        at = above
+    }
+    if f.nodes[root].axis == dir.axis() && parent == root { return root }
+    let _ = f.detach(leaf)
+    let grown = f.container(dir.axis(), .Tiles)
+    f.attach(root, grown, 0)
+    f.attach(leaf, grown, if dir.forward() { 1 } else { 0 })
+    grown
+}
+
+/// Moves `leaf` into `target`, on the side it came from.
+priv fn Forest.enter(mut f: Forest, leaf: u64, target: u64, dir: Dir) {
+    let at = target
+    while !f.is_leaf(at) && f.nodes[at].axis != dir.axis() { at = f.recent_kid(at) }
+    let _ = f.detach(leaf)
+    if f.is_leaf(at) {
+        f.attach(leaf, f.nodes[at].parent, f.index(at) + 1)
+    } else {
+        f.attach(leaf, at, if dir.forward() { 0 } else { f.nodes[at].kids.len() })
+    }
+}
+
+/// Wraps `leaf` and its neighbour in a new container that runs across their parent.
+pub fn Forest.join(mut f: Forest, leaf: u64, dir: Dir) -> bool {
+    let from = f.movable(leaf, dir)
+    if from == 0 { return false }
+    let target = f.sibling(from, dir)
+    let parent = f.nodes[target].parent
+    let weight = f.nodes[target].weight
+    let _ = f.detach(leaf)
+    let i = f.detach(target)
+    let pair = f.container(f.nodes[parent].axis.flipped(), .Tiles)
+    f.attach(pair, parent, i)
+    f.nodes[pair].weight = weight
+    f.attach(target, pair, 0)
+    f.attach(leaf, pair, if dir.forward() { 0 } else { 1 })
+    true
+}
+
+/// Drops empty containers, unwraps single children and alternates the axis of nested containers.
+/// Returns the root, which changes when it held nothing but another container.
+pub fn Forest.normalize(mut f: Forest, root: u64, flatten: bool, alternate: bool) -> u64 {
+    f.tidy(root, flatten)
+    let top = root
+    while flatten && f.nodes[top].kids.len() == 1 && !f.is_leaf(f.nodes[top].kids[0]) {
+        let kid = f.nodes[top].kids[0]
+        let _ = f.detach(kid)
+        f.drop(top)
+        top = kid
+    }
+    if alternate { f.alternate(top) }
+    top
+}
+
+priv fn Forest.tidy(mut f: Forest, id: u64, flatten: bool) {
+    let kids = f.nodes[id].kids.clone()
+    for kid in kids {
+        if f.is_leaf(kid) { continue }
+        f.tidy(kid, flatten)
+        let n = f.nodes[kid].kids.len()
+        if n == 0 {
+            f.prune(kid)
+        } else if n == 1 && flatten {
+            let only = f.nodes[kid].kids[0]
+            let weight = f.nodes[kid].weight
+            let _ = f.detach(only)
+            let i = f.detach(kid)
+            f.drop(kid)
+            f.attach(only, id, i)
+            f.nodes[only].weight = weight
+        }
+    }
+}
+
+priv fn Forest.alternate(mut f: Forest, id: u64) {
+    let axis = f.nodes[id].axis.flipped()
+    for i in 0..f.nodes[id].kids.len() {
+        let kid = f.nodes[id].kids[i]
+        if !f.is_leaf(kid) {
+            f.nodes[kid].axis = axis
+            f.alternate(kid)
+        }
+    }
+}
+
+/// Gives every container below `id` equal shares.
+pub fn Forest.balance(mut f: Forest, id: u64) {
+    for i in 0..f.nodes[id].kids.len() {
+        let kid = f.nodes[id].kids[i]
+        f.nodes[kid].weight = 1.0
+        f.balance(kid)
+    }
+}
+
+/// Grows the node around `leaf` by `delta` points along `axis`, or along its own container when
+/// `axis` is `.None`. `sizes` holds the frames from `measure`. Siblings pay equally, and nothing
+/// changes when one of them would end up shorter than `floor`.
+pub fn Forest.grow(mut f: Forest, leaf: u64, axis: Option<Axis>, delta: f64, sizes: Map<u64, Rect>, floor: f64) -> bool {
+    let at = leaf
+    while f.nodes[at].parent != 0 {
+        let parent = f.nodes[at].parent
+        let runs = f.nodes[parent].axis
+        let fits = f.nodes[parent].mode == .Tiles && f.nodes[parent].kids.len() > 1
+        if fits && (axis is .None || axis == .Some(runs)) {
+            let n = f.nodes[parent].kids.len()
+            let share = delta / (n - 1).to_f64()
+            let lengths: Vec<f64> = []
+            for i in 0..n {
+                let kid = f.nodes[parent].kids[i]
+                let .Some(r) = sizes.lookup(kid) else { return false }
+                let now = if runs == .Horizontal { r.w } else { r.h }
+                let then = if kid == at { now + delta } else { now - share }
+                if then < floor { return false }
+                lengths.push(then)
+            }
+            for i in 0..n { f.nodes[f.nodes[parent].kids[i]].weight = lengths[i] }
+            return true
+        }
+        at = parent
+    }
+    false
+}

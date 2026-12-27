@@ -1,0 +1,71 @@
+namespace tilux
+
+@repr(C) @derive(Copy)
+pub struct RawEvent {
+    pub kind: u32
+    pub id: u32
+    pub flags: u32
+    pub pid: i32
+    pub x: f64
+    pub y: f64
+    pub w: f64
+    pub h: f64
+    pub px: f64
+    pub py: f64
+    pub app_id_len: u32
+    pub app_name_len: u32
+    pub title_len: u32
+    pub pad: u32
+}
+
+@repr(C) @derive(Copy)
+pub struct RawPlace {
+    pub id: u32
+    pub flags: u32
+    pub x: f64
+    pub y: f64
+    pub w: f64
+    pub h: f64
+}
+
+@repr(C) @derive(Copy)
+pub struct RawMonitor {
+    pub id: u32
+    pub main: u32
+    pub x: f64
+    pub y: f64
+    pub w: f64
+    pub h: f64
+    pub vx: f64
+    pub vy: f64
+    pub vw: f64
+    pub vh: f64
+    pub name_len: u32
+    pub pad: u32
+}
+
+/// `native/tilux.m`, `native/panel.m` and `native/settings.m`
+pub extern service Mac {
+    fn trusted(prompt: u8) -> u8 = "tl_trusted"
+    fn wait_for_trust() = "tl_wait_for_trust"
+    fn only_mine(path: [u8]) -> u8 = "tl_only_mine"
+    fn aerospace_running() -> u8 = "tl_aerospace_running"
+    fn sleep_ms(ms: u32) = "tl_sleep_ms"
+    fn now_ms() -> u64 = "tl_now_ms"
+    fn start(manage: u8) = "tl_start"
+    fn next(mut event: RawEvent, mut text: [u8]) = "tl_next"
+    fn monitor_count() -> u32 = "tl_monitor_count"
+    fn monitor(index: u32, mut out: RawMonitor, mut name: [u8]) = "tl_monitor"
+    fn apply(places: [RawPlace], change_focus: u8, focus: u32) -> u32 = "tl_apply"
+    fn close(id: u32) = "tl_close"
+    fn mouse(x: f64, y: f64, w: f64, h: f64, lazy: u8) = "tl_mouse"
+    fn unbind_all() = "tl_unbind_all"
+    fn bind(code: u32, mods: u32) -> u8 = "tl_bind"
+    fn title(text: [u8]) = "tl_title"
+    fn workspaces(rows: [u8]) = "tl_workspaces"
+    fn settings_open() = "tl_settings_open"
+    fn settings_visible() -> u8 = "tl_settings_visible"
+    fn settings(model: [u8]) = "tl_settings"
+    fn settings_note(text: [u8]) = "tl_settings_note"
+    fn exec(line: [u8]) = "tl_exec"
+}

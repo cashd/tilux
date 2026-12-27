@@ -1,0 +1,97 @@
+namespace core
+
+/// Screen rectangle in Accessibility coordinates: the origin is the top left of the main display.
+@derive(Copy, Eq, Show)
+pub struct Rect {
+    pub x: f64
+    pub y: f64
+    pub w: f64
+    pub h: f64
+}
+
+pub fn Rect.right(r: Rect) -> f64 { r.x + r.w }
+
+pub fn Rect.bottom(r: Rect) -> f64 { r.y + r.h }
+
+pub fn Rect.contains(r: Rect, x: f64, y: f64) -> bool {
+    x >= r.x && x < r.right() && y >= r.y && y < r.bottom()
+}
+
+/// Area shared by two rectangles.
+pub fn Rect.overlap(a: Rect, b: Rect) -> f64 {
+    let w = least(a.right(), b.right()) - most(a.x, b.x)
+    let h = least(a.bottom(), b.bottom()) - most(a.y, b.y)
+    if w <= 0.0 || h <= 0.0 { 0.0 } else { w * h }
+}
+
+/// Whole-point edges, so neighbours never drift apart by a rounding error.
+pub fn Rect.snapped(r: Rect) -> Rect {
+    let x = whole(r.x)
+    let y = whole(r.y)
+    Rect { x, y, w: whole(r.right()) - x, h: whole(r.bottom()) - y }
+}
+
+priv fn whole(v: f64) -> f64 {
+    if v < 0.0 { 0.0 - (0.5 - v).to_i64().to_f64() } else { (v + 0.5).to_i64().to_f64() }
+}
+
+pub fn least(a: f64, b: f64) -> f64 { if a < b { a } else { b } }
+
+pub fn most(a: f64, b: f64) -> f64 { if a > b { a } else { b } }
+
+@derive(Copy, Eq, Show)
+pub enum Axis {
+    Horizontal
+    Vertical
+}
+
+pub fn Axis.flipped(a: Axis) -> Axis {
+    match a {
+        .Horizontal => .Vertical,
+        .Vertical => .Horizontal,
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub enum Mode {
+    Tiles
+    Accordion
+}
+
+@derive(Copy, Eq, Show)
+pub enum Dir {
+    Left
+    Down
+    Up
+    Right
+}
+
+pub fn Dir.axis(d: Dir) -> Axis {
+    match d {
+        .Left | .Right => .Horizontal,
+        .Up | .Down => .Vertical,
+    }
+}
+
+/// True when the direction walks towards the end of a container.
+pub fn Dir.forward(d: Dir) -> bool { d is .Right | .Down }
+
+pub struct Monitor {
+    pub id: u32
+    pub name: str
+    pub main: bool
+    pub frame: Rect
+    /// The frame without the menu bar and the Dock.
+    pub visible: Rect
+}
+
+/// What the platform knows about a window when it first appears.
+pub struct WindowInfo {
+    pub id: u32
+    pub pid: i32
+    pub app_id: str
+    pub app_name: str
+    pub title: str
+    pub dialog: bool
+    pub frame: Rect
+}

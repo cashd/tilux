@@ -1,0 +1,85 @@
+# Tilux
+
+A tiling window manager for macOS, written in [Blood](https://github.com/anomalyco/blood). It reads an
+AeroSpace config file and aims to make a workspace switch one visible step.
+
+> Early version. Blood itself is pre-alpha.
+
+## Start
+
+Needs an Apple silicon Mac, the Xcode Command Line Tools and Blood 0.0.23.
+
+```sh
+scripts/bundle.sh --install
+~/Applications/Tilux.app/Contents/MacOS/tilux --check   # lists settings it would skip
+osascript -e 'quit app "AeroSpace"'
+open ~/Applications/Tilux.app
+```
+
+Tilux needs access to move other apps' windows. On macOS 27.3 and later, add it under Privacy & Security >
+System & App Protection Override. Before that the same setting is called Accessibility.
+
+Tilux reads `~/.config/tilux/tilux.toml`, or `~/.aerospace.toml` when that does not exist. The menu bar shows
+the focused workspace. Click it for a Liquid Glass panel with every workspace in use. Quitting from there puts hidden windows back on screen.
+
+## Access
+
+macOS has one permission for moving other apps' windows, and it allows far more than Tilux uses. Tilux reads each
+window's type, title, position, size and state, and which one has the focus. It receives only the shortcuts in your config, not your other typing.
+It does not read what is inside windows, and it has no code that goes online.
+
+## Settings
+
+Click the menu bar item and choose **Settings…** to change shortcuts, gaps and app rules. `tilux --settings` opens
+the same window without managing any windows. Changes go to `tilux.toml`. The first one copies `~/.aerospace.toml`
+there, and the AeroSpace file itself is never written.
+
+## Shell commands
+
+`exec-and-forget` is off, because macOS treats what it starts as Tilux, with Tilux's access. To turn it on,
+put `allow-exec = true` at the top of `tilux.toml`. AeroSpace does not know that key, so do not add it to
+`~/.aerospace.toml`. Tilux refuses when another user could change the file or a folder above it, and prints
+every command it may run. A command that sends Apple events to another app may be blocked, because Tilux does not
+have that entitlement.
+
+## How a switch works
+
+A window manager can hide another app's windows in three ways:
+
+- **Native Spaces** play an animation, and macOS 27.3 rejects the private calls that moved windows between them.
+- **Hiding the app** hides all of its windows, so an app cannot have windows on two workspaces.
+- **Parking windows in a screen corner** works everywhere. macOS pulls back a window that is entirely off screen,
+  so one point has to stay. AeroSpace does this too.
+
+Tilux parks windows as well, and changes what happens around it:
+
+1. **One picture.** It asks the WindowServer to hold the screen still (`SLSDisableUpdate`), moves every window and
+   the focus, then lets the screen update. The call is private, so without it the moves still happen, only one by one.
+2. **Moves only.** Hidden windows already have the size they will need. A switch never resizes, which is the slow
+   part, because apps have to lay out their content again.
+3. **All apps at once.** Each app is asked on its own thread. A slow app is left behind after 120 ms.
+
+`tilux --timing` prints how long each change took.
+
+## Code
+
+- `core/` decides everything: tree, layout, workspaces, commands, config. It has no access to the system, so
+  `blood test core` runs anywhere.
+- `app/main.blood` is the event loop. `app/native/tilux.m` talks to macOS, `app/native/panel.m` draws the
+  menu bar panel, and `app/native/settings.m` the settings window.
+- `scripts/smoke.sh` drives real windows on a throwaway Mac. CI runs it.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Thanks
+
+- [AeroSpace](https://github.com/nikitabobko/AeroSpace) for the config format, the commands and the workspace model.
+- [yabai](https://github.com/koekeishiya/yabai) for the way to focus a single window.
+- [Hex](https://github.com/anomalyco/hex) for the look of the settings window.
+
+## License
+
+[MIT](LICENSE). The app also contains the Blood runtime and packages. Their notices are inside the app, in
+`Contents/Resources`.

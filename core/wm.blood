@@ -1,0 +1,685 @@
+namespace core
+
+pub struct Win {
+    pub info: WindowInfo
+    pub workspace: str
+    pub floating: bool
+    /// Where a floating window sits while its workspace is on screen.
+    pub frame: Rect
+    pub fullscreen: bool
+    pub cover_gaps: bool
+    /// Times the app has pulled this window back on screen since it was last hidden.
+    pub escapes: u64
+}
+
+pub struct Workspace {
+    pub name: str
+    pub root: u64
+    /// Display it was last shown on. That display may be unplugged.
+    pub monitor: u32
+}
+
+pub struct Screen {
+    pub monitor: Monitor
+    /// Name of the workspace on this display.
+    pub active: str
+}
+
+/// One window the platform has to move, resize or both.
+@derive(Copy, Eq, Show)
+pub struct Place {
+    pub id: u32
+    pub rect: Rect
+    pub moved: bool
+    pub resized: bool
+    pub hidden: bool
+}
+
+/// A workspace as the menu bar panel shows it.
+@derive(Eq, Show)
+pub struct Summary {
+    pub name: str
+    pub focused: bool
+    pub shown: bool
+    /// Its apps, each one once.
+    pub pids: Vec<i32>
+}
+
+/// Something the platform has to do besides placing windows.
+@derive(Eq, Show)
+pub enum Effect {
+    /// Give a window the keyboard. 0 means that no window should have it.
+    Focus(u32)
+    Close(u32)
+    SetVolume(Volume)
+    Exec(str)
+    Mouse { rect: Rect, lazy: bool }
+    /// Register the hotkeys of the current mode again.
+    Rebind
+    ReloadConfig
+}
+
+/// After it asks for a focus change, macOS may briefly report another window of the same app. A
+/// report about a hidden window is ignored for this long, or it would bounce the workspace back.
+const FOCUS_QUIET_MS: u64 = 300
+const SMALLEST_TILE: f64 = 80.0
+const MAX_ESCAPES: u64 = 3
+
+pub struct Wm {
+    pub config: Config
+    pub mode: str
+    pub screens: Vec<Screen>
+    pub workspaces: Vec<Workspace>
+    pub wins: Map<u32, Win>
+    /// Name of the focused workspace.
+    pub focus: str
+    pub previous: str
+    forest: Forest
+    /// Frames from the last layout, by node.
+    sizes: Map<u64, Rect>
+    /// Frames the platform was last told to apply.
+    applied: Map<u32, Rect>
+    /// Workspace and floating state of windows that went away, in case they come back.
+    memory: Map<u32, (str, bool)>
+    asked_focus_ms: u64
+}
+
+pub fn Wm.new(move config: Config) -> Wm {
+    Wm {
+        config
+        mode: "main"
+        screens: []
+        workspaces: []
+        wins: Map.new()
+        focus: ""
+        previous: ""
+        forest: Forest.new()
+        sizes: Map.new()
+        applied: Map.new()
+        memory: Map.new()
+        asked_focus_ms: 0
+    }
+}
+
+// Displays and workspaces
+
+priv fn Wm.screen_of(wm: Wm, monitor: u32) -> u64 {
+    let main: u64 = 0
+    for i in 0..wm.screens.len() {
+        if wm.screens[i].monitor.id == monitor { return i }
+        if wm.screens[i].monitor.main { main = i }
+    }
+    main
+}
+
+/// Display that shows workspace `name`, or `.None` when it is hidden.
+pub fn Wm.showing(wm: Wm, name: str) -> Option<u64> {
+    for i in 0..wm.screens.len() { if wm.screens[i].active == name { return .Some(i) } }
+    .None
+}
+
+/// Display a workspace is on, or would open on.
+priv fn Wm.screen_for(wm: Wm, ws: Workspace) -> u64 { wm.showing(ws.name) ?? wm.screen_of(ws.monitor) }
+
+pub fn Wm.focused_screen(wm: Wm) -> u64 { wm.showing(wm.focus) ?? 0 }
+
+/// Index of workspace `name`, which is created on first use.
+priv fn Wm.workspace(mut wm: Wm, name: str, monitor: u32) -> u64 {
+    for i in 0..wm.workspaces.len() { if wm.workspaces[i].name == name { return i } }
+    let axis = wm.config.root_axis ?? wm.natural_axis(monitor)
+    let root = wm.forest.container(axis, wm.config.root_mode)
+    wm.workspaces.push(Workspace { name: name.clone(), root, monitor })
+    wm.workspaces.len() - 1
+}
+
+priv fn Wm.natural_axis(wm: Wm, monitor: u32) -> Axis {
+    if wm.screens.is_empty() { return .Horizontal }
+    let f = wm.screens[wm.screen_of(monitor)].monitor.frame
+    if f.w >= f.h { .Horizontal } else { .Vertical }
+}
+
+pub fn Wm.is_empty(wm: Wm, name: str) -> bool {
+    for w in wm.wins.values_view() { if w.workspace == name { return false } }
+    true
+}
+
+/// A hidden workspace for a display that has none: one that lived there, or the first unused name.
+priv fn Wm.spare(wm: Wm, monitor: u32) -> str {
+    for w in wm.workspaces {
+        if w.monitor == monitor && wm.showing(w.name) is .None && !wm.is_empty(w.name) { return w.name.clone() }
+    }
+    let n: u64 = 1
+    while wm.showing("$n") is .Some(_) || !wm.is_empty("$n") { n += 1 }
+    "$n"
+}
+
+/// Takes the current set of displays. Workspaces of an unplugged display move to the main one, and
+/// go back when it returns.
+pub fn Wm.set_monitors(mut wm: Wm, move monitors: Vec<Monitor>) {
+    let old = std.mem.take(mut wm.screens)
+    for m in monitors {
+        let active = ""
+        for s in old { if s.monitor.id == m.id { active = s.active.clone() } }
+        wm.screens.push(Screen { monitor: m.clone(), active })
+    }
+    for i in 0..wm.screens.len() {
+        if wm.screens[i].active.is_empty() {
+            let id = wm.screens[i].monitor.id
+            let name = wm.spare(id)
+            let at = wm.workspace(name, id)
+            wm.workspaces[at].monitor = id
+            wm.screens[i].active = name
+        }
+    }
+    if !wm.screens.is_empty() && wm.showing(wm.focus) is .None {
+        wm.focus = wm.screens[wm.screen_of(0)].active.clone()
+    }
+    wm.applied.clear()
+}
+
+// Windows
+
+/// The focused window, or 0. It is the one that was used last on the focused workspace.
+pub fn Wm.focused(wm: Wm) -> u32 { wm.recent_on(wm.focus) }
+
+priv fn Wm.recent_on(wm: Wm, name: str) -> u32 {
+    let best: u32 = 0
+    let score: u64 = 0
+    for w in wm.wins.values_view() {
+        if w.workspace != name { continue }
+        let seen = wm.forest.last_seen(w.info.id)
+        if best == 0 || seen > score {
+            best = w.info.id
+            score = seen
+        }
+    }
+    best
+}
+
+pub fn Wm.root_of(mut wm: Wm, name: str) -> u64 {
+    let id = if wm.screens.is_empty() { 0 } else { wm.screens[wm.focused_screen()].monitor.id }
+    let at = wm.workspace(name, id)
+    wm.workspaces[at].root
+}
+
+/// Leaf of a tiled window, or 0.
+priv fn Wm.leaf_of(mut wm: Wm, id: u32) -> u64 {
+    let .Some(name) = wm.home_of(id) else { return 0 }
+    let root = wm.root_of(name)
+    wm.forest.find(root, id)
+}
+
+pub fn Wm.home_of(wm: Wm, id: u32) -> Option<str> {
+    match wm.wins.get_view(id) {
+        .Some(w) => .Some(w.workspace.clone()),
+        .None => .None,
+    }
+}
+
+priv fn Wm.tile(mut wm: Wm, id: u32, name: str) {
+    let root = wm.root_of(name)
+    let beside = wm.forest.recent_leaf(root)
+    let leaf = wm.forest.leaf(id)
+    if beside == 0 {
+        wm.forest.attach(leaf, root, 0)
+    } else {
+        let parent = wm.forest.nodes[beside].parent
+        let at = wm.forest.index(beside) + 1
+        wm.forest.attach(leaf, parent, at)
+    }
+}
+
+priv fn Wm.untile(mut wm: Wm, id: u32) {
+    let leaf = wm.leaf_of(id)
+    if leaf != 0 { wm.forest.prune(leaf) }
+}
+
+priv fn Wm.tidy(mut wm: Wm) {
+    for i in 0..wm.workspaces.len() {
+        wm.workspaces[i].root = wm.forest.normalize(wm.workspaces[i].root, wm.config.flatten, wm.config.alternate)
+    }
+}
+
+/// Starts managing a window. With `by_place` it joins the workspace of the display it is on, which
+/// is how the windows that were open before Tilux started are sorted.
+pub fn Wm.add_window(mut wm: Wm, move info: WindowInfo, by_place: bool) {
+    let id = info.id
+    if wm.wins.contains(id) || wm.screens.is_empty() { return }
+    let name = wm.focus.clone()
+    if by_place {
+        let best = 0.0
+        for s in wm.screens {
+            let shared = info.frame.overlap(s.monitor.frame)
+            if shared > best {
+                best = shared
+                name = s.active.clone()
+            }
+        }
+    }
+    let floating = info.dialog
+    let known = wm.memory.remove(id)
+    if known is .Some(k) {
+        name = k.0.clone()
+        floating = k.1
+    }
+    let commands: Vec<Command> = []
+    if known is .None {
+        for r in wm.config.rules {
+            if r.applies(info) { for c in r.commands { commands.push(c.clone()) } }
+        }
+    }
+    let frame = info.frame
+    wm.applied.insert(id, frame)
+    if !floating { wm.tile(id, name) }
+    wm.wins.insert(id, Win { info, workspace: name, floating, frame, fullscreen: false, cover_gaps: false, escapes: 0 })
+    for c in commands {
+        match c {
+            .Layout(words) => wm.set_layout(id, words),
+            .MoveToWorkspace { name: to, .. } => wm.send(id, to),
+            _ => {},
+        }
+    }
+    wm.tidy()
+}
+
+/// Stops managing a window that was closed, minimised, hidden or made native full screen.
+pub fn Wm.remove_window(mut wm: Wm, id: u32, mut fx: Vec<Effect>, now: u64) {
+    let .Some(name) = wm.home_of(id) else { return }
+    let had_focus = wm.focused() == id
+    wm.untile(id)
+    if wm.wins.remove(id) is .Some(w) { wm.memory.insert(id, (name.clone(), w.floating)) }
+    let _ = wm.applied.remove(id)
+    wm.forest.forget(id)
+    wm.tidy()
+    // Choose the next window here. macOS would pick any window of the same app, hidden ones included.
+    if had_focus { wm.ask_focus(mut fx, now) }
+}
+
+priv fn Wm.ask_focus(mut wm: Wm, mut fx: Vec<Effect>, now: u64) {
+    let id = wm.focused()
+    if id != 0 { wm.forest.touch(id) }
+    wm.asked_focus_ms = now
+    fx.push(.Focus(id))
+}
+
+/// macOS says that `id` has the keyboard now.
+pub fn Wm.focus_reported(mut wm: Wm, id: u32, mut fx: Vec<Effect>, now: u64) {
+    let .Some(name) = wm.home_of(id) else { return }
+    let hidden = wm.showing(name) is .None
+    if hidden && now - wm.asked_focus_ms < FOCUS_QUIET_MS { return }
+    let before = wm.focused_screen()
+    wm.forest.touch(id)
+    if name != wm.focus { wm.show(name) }
+    wm.after_monitor_change(before, mut fx, now)
+}
+
+/// The mouse let go of a window it had moved or resized.
+pub fn Wm.dropped(mut wm: Wm, id: u32, rect: Rect, x: f64, y: f64) {
+    let .Some(name) = wm.home_of(id) else { return }
+    if wm.showing(name) is .None { return }
+    if wm.wins.lookup(id) is .Some(w) && w.floating {
+        wm.keep_frame(id, rect)
+        return
+    }
+    let leaf = wm.leaf_of(id)
+    let .Some(was) = wm.sizes.lookup(leaf) else { return }
+    let _ = wm.applied.remove(id)
+    let dw = rect.w - was.w
+    let dh = rect.h - was.h
+    if magnitude(dw) > 2.0 { let _ = wm.forest.grow(leaf, .Some(.Horizontal), dw, wm.sizes, SMALLEST_TILE) }
+    if magnitude(dh) > 2.0 {
+        // The first change moved the weights, so measure again before the second one.
+        let _ = wm.plan_sizes()
+        let _ = wm.forest.grow(leaf, .Some(.Vertical), dh, wm.sizes, SMALLEST_TILE)
+    }
+    if magnitude(dw) > 2.0 || magnitude(dh) > 2.0 { return }
+    // A plain move: swap with the tile under the pointer.
+    for w in wm.wins.values() {
+        if w.info.id == id || w.floating || wm.showing(w.workspace) is .None { continue }
+        let other = wm.leaf_of(w.info.id)
+        if other != 0 && (wm.sizes.lookup(other) ?? was).contains(x, y) {
+            wm.forest.nodes[leaf].window = w.info.id
+            wm.forest.nodes[other].window = id
+            wm.set_home(id, w.workspace)
+            wm.set_home(w.info.id, name)
+            return
+        }
+    }
+}
+
+priv fn magnitude(v: f64) -> f64 { if v < 0.0 { 0.0 - v } else { v } }
+
+/// A window moved without the mouse, because of Tilux or on its own.
+pub fn Wm.moved(mut wm: Wm, id: u32, rect: Rect) {
+    let .Some(w) = wm.wins.lookup(id) else { return }
+    let .Some(want) = wm.applied.lookup(id) else { return }
+    if magnitude(rect.x - want.x) < 3.0 && magnitude(rect.y - want.y) < 3.0 { return }
+    if wm.showing(w.workspace) is .None {
+        // macOS keeps a title bar's height of a parked window on screen. Sideways it is still hidden,
+        // and asking again would only end in the same place.
+        if magnitude(rect.x - want.x) < 3.0 { return }
+        if w.escapes < MAX_ESCAPES {
+            w.escapes += 1
+            wm.wins.insert(id, w)
+            let _ = wm.applied.remove(id)
+        }
+    } else if w.floating {
+        wm.keep_frame(id, rect)
+    }
+}
+
+priv fn Wm.keep_frame(mut wm: Wm, id: u32, rect: Rect) {
+    let .Some(w) = wm.wins.lookup(id) else { return }
+    w.frame = rect
+    wm.wins.insert(id, w)
+    wm.applied.insert(id, rect)
+}
+
+priv fn Wm.set_home(mut wm: Wm, id: u32, name: str) {
+    let .Some(w) = wm.wins.lookup(id) else { return }
+    w.workspace = name.clone()
+    wm.wins.insert(id, w)
+}
+
+// Commands
+
+/// Runs a key binding or a callback, then asks for the focus change it led to, if any.
+pub fn Wm.run(mut wm: Wm, commands: Vec<Command>, mut fx: Vec<Effect>, now: u64) {
+    if wm.screens.is_empty() { return }
+    let window = wm.focused()
+    let name = wm.focus.clone()
+    let screen = wm.focused_screen()
+    for c in commands { wm.step(c, mut fx) }
+    wm.tidy()
+    if wm.focused() != window || wm.focus != name { wm.ask_focus(mut fx, now) }
+    wm.after_monitor_change(screen, mut fx, now)
+}
+
+priv fn Wm.after_monitor_change(mut wm: Wm, before: u64, mut fx: Vec<Effect>, now: u64) {
+    if wm.focused_screen() == before { return }
+    let list = wm.config.on_monitor_changed.clone()
+    for c in list { if c is .MoveMouse { .. } { wm.step(c, mut fx) } }
+}
+
+priv fn Wm.step(mut wm: Wm, c: Command, mut fx: Vec<Effect>) {
+    let id = wm.focused()
+    let leaf = wm.leaf_of(id)
+    let root = wm.root_of(wm.focus.clone())
+    match c {
+        .Focus(dir) => {
+            // From a floating window, focus returns to the tiles.
+            let next = if leaf == 0 { wm.forest.nodes[wm.forest.recent_leaf(root)].window } else { wm.forest.neighbour(leaf, dir) }
+            if next != 0 { wm.forest.touch(next) }
+        },
+        .Move(dir) => if leaf != 0 {
+            let top = wm.forest.shift(root, leaf, dir)
+            wm.set_root(wm.focus.clone(), top)
+        },
+        .JoinWith(dir) => if leaf != 0 { let _ = wm.forest.join(leaf, dir) },
+        .Layout(words) => if id != 0 { wm.set_layout(id, words) },
+        .Fullscreen { cover_gaps } => if wm.wins.lookup(id) is .Some(w) {
+            let next = w.clone()
+            next.fullscreen = !w.fullscreen
+            next.cover_gaps = cover_gaps
+            wm.wins.insert(id, next)
+        },
+        .Resize { axis, delta } => if leaf != 0 {
+            let _ = wm.plan_sizes()
+            let _ = wm.forest.grow(leaf, axis, delta.to_f64(), wm.sizes, SMALLEST_TILE)
+        },
+        .BalanceSizes => wm.forest.balance(root),
+        .FlattenTree => {
+            for w in wm.forest.windows(root) {
+                let at = wm.forest.find(root, w)
+                let _ = wm.forest.detach(at)
+                wm.forest.attach(at, root, wm.forest.nodes[root].kids.len())
+            }
+            wm.forest.balance(root)
+        },
+        .Workspace(name) => wm.show(name),
+        .WorkspaceBackAndForth => if !wm.previous.is_empty() { wm.show(wm.previous.clone()) },
+        .MoveToWorkspace { name, follow } => if id != 0 {
+            wm.send(id, name)
+            if follow { wm.show(name) }
+        },
+        .MoveWorkspaceToMonitor { forward, wrap } => wm.carry(forward, wrap),
+        .SwitchMode(name) => {
+            wm.mode = name.clone()
+            fx.push(.Rebind)
+        },
+        .ReloadConfig => fx.push(.ReloadConfig),
+        .CloseOthers => {
+            for w in wm.wins.values_view() {
+                if w.workspace == wm.focus && w.info.id != id { fx.push(.Close(w.info.id)) }
+            }
+        },
+        .Close => if id != 0 { fx.push(.Close(id)) },
+        .SetVolume(v) => fx.push(.SetVolume(v)),
+        .Exec(line) => fx.push(.Exec(line.clone())),
+        .MoveMouse { monitor, lazy } => {
+            let area = wm.screens[wm.focused_screen()].monitor.frame
+            let _ = wm.plan_sizes()
+            let rect = if monitor || leaf == 0 { area } else { wm.sizes.lookup(leaf) ?? area }
+            fx.push(.Mouse { rect, lazy })
+        },
+    }
+}
+
+priv fn Wm.set_root(mut wm: Wm, name: str, root: u64) {
+    for i in 0..wm.workspaces.len() { if wm.workspaces[i].name == name { wm.workspaces[i].root = root } }
+}
+
+/// Focuses workspace `name`. A hidden one opens on the display it was last on, and an empty one
+/// opens on the focused display.
+priv fn Wm.show(mut wm: Wm, name: str) {
+    if name == wm.focus { return }
+    wm.previous = wm.focus.clone()
+    if wm.showing(name) is .None {
+        let here = wm.screens[wm.focused_screen()].monitor.id
+        let at = wm.workspace(name, here)
+        if wm.is_empty(name) { wm.workspaces[at].monitor = here }
+        let screen = wm.screen_of(wm.workspaces[at].monitor)
+        wm.screens[screen].active = name.clone()
+        for w in wm.wins.keys() {
+            let .Some(win) = wm.wins.lookup(w) else { continue }
+            if win.escapes != 0 {
+                win.escapes = 0
+                wm.wins.insert(w, win)
+            }
+        }
+    }
+    wm.focus = name.clone()
+}
+
+/// Moves a window to workspace `name` without showing it.
+priv fn Wm.send(mut wm: Wm, id: u32, name: str) {
+    let .Some(w) = wm.wins.lookup(id) else { return }
+    if w.workspace == name { return }
+    wm.untile(id)
+    if !w.floating { wm.tile(id, name) } else { let _ = wm.root_of(name) }
+    wm.set_home(id, name)
+}
+
+/// Takes the focused workspace to the next display. The display it leaves gets another workspace.
+priv fn Wm.carry(mut wm: Wm, forward: bool, wrap: bool) {
+    let n = wm.screens.len()
+    let from = wm.focused_screen()
+    if n < 2 { return }
+    let to = if forward { from + 1 } else { from + n - 1 }
+    if !wrap && (if forward { to >= n } else { from == 0 }) { return }
+    to = to % n
+    let name = wm.focus.clone()
+    let left = wm.screens[from].monitor.id
+    let right = wm.screens[to].monitor.id
+    let at = wm.workspace(name, right)
+    wm.workspaces[at].monitor = right
+    wm.screens[to].active = name
+    let filler = wm.spare(left)
+    let j = wm.workspace(filler, left)
+    wm.workspaces[j].monitor = left
+    wm.screens[from].active = filler
+}
+
+/// Applies the first layout in `words` that the window does not have yet, or the first one.
+priv fn Wm.set_layout(mut wm: Wm, id: u32, words: Vec<LayoutWord>) {
+    let pick = words[0]
+    for word in words {
+        if !wm.has_layout(id, word) {
+            pick = word
+            break
+        }
+    }
+    let .Some(w) = wm.wins.lookup(id) else { return }
+    if pick is .Tiling | .Floating {
+        let float = pick is .Floating
+        if w.floating == float { return }
+        if float {
+            wm.untile(id)
+            // Keep it where it is on screen instead of jumping to an older floating position.
+            if wm.applied.lookup(id) is .Some(r) && wm.showing(w.workspace) is .Some(_) { w.frame = r }
+        } else {
+            wm.tile(id, w.workspace)
+        }
+        w.floating = float
+        wm.wins.insert(id, w)
+        return
+    }
+    let leaf = wm.leaf_of(id)
+    if leaf == 0 { return }
+    let parent = wm.forest.nodes[leaf].parent
+    match pick {
+        .Tiles => wm.forest.nodes[parent].mode = .Tiles,
+        .Accordion => wm.forest.nodes[parent].mode = .Accordion,
+        .Horizontal => wm.turn(parent, .Horizontal),
+        .Vertical => wm.turn(parent, .Vertical),
+        _ => {},
+    }
+}
+
+/// Sets a container's axis, and flips its ancestors when nested containers have to alternate.
+priv fn Wm.turn(mut wm: Wm, id: u64, axis: Axis) {
+    wm.forest.nodes[id].axis = axis
+    if !wm.config.alternate { return }
+    let next = axis
+    let at = wm.forest.nodes[id].parent
+    while at != 0 {
+        next = next.flipped()
+        wm.forest.nodes[at].axis = next
+        at = wm.forest.nodes[at].parent
+    }
+}
+
+priv fn Wm.has_layout(mut wm: Wm, id: u32, word: LayoutWord) -> bool {
+    let leaf = wm.leaf_of(id)
+    if word is .Tiling { return leaf != 0 }
+    if word is .Floating { return leaf == 0 }
+    if leaf == 0 { return false }
+    let parent = wm.forest.nodes[leaf].parent
+    let mode = wm.forest.nodes[parent].mode
+    let axis = wm.forest.nodes[parent].axis
+    match word {
+        .Tiles => mode == .Tiles,
+        .Accordion => mode == .Accordion,
+        .Horizontal => axis == .Horizontal,
+        .Vertical => axis == .Vertical,
+        _ => false,
+    }
+}
+
+// Placement
+
+/// Measures every workspace on its own display, hidden ones included.
+priv fn Wm.plan_sizes(mut wm: Wm) -> u64 {
+    let out: Map<u64, Rect> = Map.new()
+    for w in wm.workspaces {
+        let m = wm.screens[wm.screen_for(w)].monitor
+        let gaps = wm.config.gaps(m)
+        wm.forest.measure(w.root, inset(m.visible, gaps), gaps, wm.config.accordion_padding, mut out)
+    }
+    wm.sizes = out
+    wm.sizes.len()
+}
+
+/// Every change the platform has to make, windows that appear before windows that hide. Windows
+/// that already sit right are left out, so a workspace switch is one move per window.
+pub fn Wm.plan(mut wm: Wm) -> Vec<Place> {
+    let shown: Vec<Place> = []
+    let hidden: Vec<Place> = []
+    if wm.screens.is_empty() { return shown }
+    let _ = wm.plan_sizes()
+    let monitors: Vec<Monitor> = []
+    for s in wm.screens { monitors.push(s.monitor.clone()) }
+    for ws in wm.workspaces.clone() {
+        let m = monitors[wm.screen_for(ws)].clone()
+        let visible = wm.showing(ws.name) is .Some(_)
+        let front = wm.recent_on(ws.name)
+        for w in wm.wins.values() {
+            if w.workspace != ws.name { continue }
+            let id = w.info.id
+            let rect = if w.fullscreen && id == front {
+                if w.cover_gaps { m.visible } else { inset(m.visible, wm.config.gaps(m)) }
+            } else if w.floating {
+                on_monitor(w.frame, m)
+            } else {
+                wm.sizes.lookup(wm.forest.find(ws.root, id)) ?? w.frame
+            }
+            rect = rect.snapped()
+            if !visible { rect = parked(rect, m, monitors) }
+            let was = wm.applied.lookup(id)
+            let moved = was is .None
+            let resized = was is .None
+            if was is .Some(r) {
+                moved = r.x != rect.x || r.y != rect.y
+                resized = r.w != rect.w || r.h != rect.h
+            }
+            if !moved && !resized { continue }
+            wm.applied.insert(id, rect)
+            let place = Place { id, rect, moved, resized, hidden: !visible }
+            if visible { shown.push(place) } else { hidden.push(place) }
+        }
+    }
+    for p in hidden { shown.push(p) }
+    shown
+}
+
+/// A floating frame, centred on `m` when it belongs to another display.
+priv fn on_monitor(r: Rect, m: Monitor) -> Rect {
+    if r.overlap(m.frame) > 0.0 { return r }
+    Rect { x: m.visible.x + (m.visible.w - r.w) / 2.0, y: m.visible.y + (m.visible.h - r.h) / 2.0, ..r }
+}
+
+/// Brings every hidden window back on screen, for a clean exit.
+pub fn Wm.release(wm: Wm) -> Vec<Place> {
+    let out: Vec<Place> = []
+    for w in wm.wins.values_view() {
+        if wm.showing(w.workspace) is .Some(_) { continue }
+        let .Some(r) = wm.applied.lookup(w.info.id) else { continue }
+        let v = wm.screens[wm.screen_of(0)].monitor.visible
+        let rect = Rect { x: v.x + most((v.w - r.w) / 2.0, 0.0), y: v.y + most((v.h - r.h) / 2.0, 0.0), ..r }
+        out.push(Place { id: w.info.id, rect: rect.snapped(), moved: true, resized: false, hidden: false })
+    }
+    out
+}
+
+/// Swaps in a new configuration and goes back to the main mode.
+pub fn Wm.reconfigure(mut wm: Wm, move config: Config) {
+    wm.config = config
+    wm.mode = "main"
+    wm.tidy()
+}
+
+/// Workspaces that are on screen or have windows, by name.
+pub fn Wm.overview(wm: Wm) -> Vec<Summary> {
+    let out: Vec<Summary> = []
+    for ws in wm.workspaces {
+        let shown = wm.showing(ws.name) is .Some(_)
+        if !shown && wm.is_empty(ws.name) { continue }
+        let pids: Vec<i32> = []
+        for w in wm.wins.values_view() {
+            if w.workspace == ws.name && !pids.contains(w.info.pid) { pids.push(w.info.pid) }
+        }
+        out.push(Summary { name: ws.name.clone(), focused: ws.name == wm.focus, shown, pids })
+    }
+    out.sort_by { a, b => a.name.cmp(b.name) }
+    out
+}
