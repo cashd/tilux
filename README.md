@@ -36,7 +36,7 @@ It does not read what is inside windows, and it has no code that goes online.
 
 ## Settings
 
-Click the menu bar item and choose **Settings…** to change shortcuts, gaps and app rules. `tilux --settings` opens
+Click the menu bar item and choose **Settings** to change shortcuts, gaps and app rules. `tilux --settings` opens
 the same window without managing any windows. Changes go to `tilux.toml`. The first one copies `~/.aerospace.toml`
 there, and the AeroSpace file itself is never written.
 
@@ -45,6 +45,26 @@ there, and the AeroSpace file itself is never written.
 Tilux keeps the workspace of each app and window in `~/Library/Application Support/Tilux/workspaces`. After a restart
 of Tilux every window goes back to its place. After a restart of the Mac each app opens on the workspace where it was
 last, unless a window rule in the config says otherwise. The file holds app ids and workspace names, but no window titles.
+
+## Border
+
+Tilux can draw a border around the focused window. It is off until you turn it on in **Settings… > Layout**, or in
+`tilux.toml`:
+
+```toml
+[border]
+    enabled = true
+    style = 'solid'    # or 'glass' or 'tinted-glass'
+    width = 2          # points, up to 20; glass starts at 6
+    color = 'accent'   # or a color such as '#7aa2f7'; plain glass has none
+```
+
+The border has the same corners as its window, lies outside it and ignores the mouse. It covers the edge of a
+neighbour when the gaps are smaller than its width. AeroSpace does not know this section, so do not add it to
+`~/.aerospace.toml`.
+
+The glass styles use Apple's Liquid Glass. A hollow shape and glass that stays lit around another
+app's window are not in Apple's public interface. On a Mac without them, Tilux draws the solid border.
 
 ## Shell commands
 
@@ -73,12 +93,27 @@ Tilux parks windows as well, and changes what happens around it:
 
 `tilux --timing` prints how long it took until the new windows were there.
 
+## Releases
+
+Pushing a version tag publishes a release:
+
+```sh
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+`.github/workflows/release.yml` builds the app, signs it with a Developer ID certificate, has Apple notarize it and
+puts the zip on GitHub Releases. `scripts/app.env` holds the app's name and bundle ID.
+
+`scripts/signing-setup.sh` creates the certificate and saves it with Apple's API key as GitHub secrets. In a public
+repository only version tags can read them. The certificate expires every year, so run the script again then.
+
 ## Code
 
 - `core/` decides everything: tree, layout, workspaces, commands, config. It has no access to the system, so
   `blood test core` runs anywhere.
-- `app/main.blood` is the event loop. `app/native/tilux.m` talks to macOS, `app/native/panel.m` draws the
-  menu bar panel, `app/native/settings.m` the settings window, and `app/native/setup.m` the guided setup.
+- `app/main.blood` is the event loop. `app/native/tilux.m` talks to macOS, `app/native/border.m` draws the
+  border, `app/native/panel.m` the menu bar panel, `app/native/settings.m` the settings window, and
+  `app/native/setup.m` the guided setup.
 - `app/icon/Tilux.icon` is the app icon and opens in Icon Composer. After a change, run `scripts/icon.sh` on a Mac with
   Xcode 26.0 and commit what it compiles. Building Tilux only copies that file.
 - `scripts/smoke.sh` drives real windows on a throwaway Mac. CI runs it.

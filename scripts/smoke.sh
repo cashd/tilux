@@ -5,9 +5,12 @@
 set -eu
 [ "${CI:-}" = true ] || { echo "smoke.sh takes over every window and replaces tilux.toml, so it only runs in CI." >&2; exit 1; }
 cd "$(dirname "$0")/.."
+. scripts/app.env
 
 work=$(mktemp -d)
 cat > "$work/config.toml" <<'TOML'
+[border]
+    enabled = true
 [gaps]
     inner.horizontal = 12
 [mode.main.binding]
@@ -26,7 +29,7 @@ open -a TextEdit "$work/one.txt" "$work/two.txt"
 sleep 4
 echo "before:      $(positions)"
 
-build/Tilux.app/Contents/MacOS/tilux --timing 2> "$work/log" &
+"build/$NAME.app/Contents/MacOS/$EXECUTABLE" --timing 2> "$work/log" &
 pid=$!
 sleep 4
 tiled=$(positions)

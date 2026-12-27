@@ -377,6 +377,17 @@ static TlKeys *keys_view(TlBinding *b, NSRect frame) {
     return view;
 }
 
+// ---- Look of the border
+
+static BOOL border_is(NSString *style) { return [model.values[@"border.style"] isEqual:style]; }
+
+static NSColor *border_color(void) {
+    NSString *name = model.values[@"border.color"];
+    unsigned long long v = 0;
+    if (![name hasPrefix:@"#"] || ![[NSScanner scannerWithString:[name substringFromIndex:1]] scanHexLongLong:&v]) return NSColor.controlAccentColor;
+    return rgba(name.length == 7 ? (uint32_t)v << 8 | 255 : (uint32_t)v);
+}
+
 // ---- Picture of the gaps
 
 @interface TlPicture : TlFlat
@@ -403,7 +414,11 @@ static TlKeys *keys_view(TlBinding *b, NSRect frame) {
                        NSMakeRect(NSMinX(area) + w + g[0], NSMinY(area) + h + g[1], w, h)};
     for (int i = 0; i < 3; i++) {
         fill_round(tiles[i], 3, tone(0xffffffff, 0x3a3a3aff));
-        ring_round(tiles[i], 3, i ? Hairline : Accent, i ? 1 : 1.5);
+        BOOL bordered = i == 0 && model.values[@"border.enabled"].intValue;
+        // To scale it would be too thin to see.
+        CGFloat width = bordered ? MAX(1.5, model.values[@"border.width"].doubleValue * scale) : 1;
+        ring_round(NSInsetRect(tiles[i], bordered ? -width : 0, bordered ? -width : 0), 3 + (bordered ? width : 0),
+                   bordered ? border_is(@"glass") ? tone(0x00000040, 0xffffff80) : border_color() : Hairline, width);
     }
 }
 @end
@@ -514,14 +529,14 @@ static NSSegmentedControl *setting_choice(NSString *name, NSArray<NSString *> *t
 }
 
 /// A slider with its value. `live` runs while it moves, `done` once it is let go.
-static NSView *slider(double value, double most, void (^live)(NSString *), void (^done)(NSString *)) {
+static NSView *slider(double value, double least, double most, void (^live)(NSString *), void (^done)(NSString *)) {
     TlFlat *box = [[TlFlat alloc] initWithFrame:NSMakeRect(0, 0, 250, 28)];
     NSTextField *number = text(@"0000", 13, NSFontWeightRegular, TextMuted);
     number.font = [NSFont monospacedDigitSystemFontOfSize:13 weight:NSFontWeightRegular];
     number.alignment = NSTextAlignmentRight;
     number.stringValue = [NSString stringWithFormat:@"%.0f", value];
     place(number, box, 250 - NSWidth(number.frame));
-    NSSlider *s = [NSSlider sliderWithValue:value minValue:0 maxValue:MAX(most, value) target:nil action:nil];
+    NSSlider *s = [NSSlider sliderWithValue:value minValue:least maxValue:MAX(most, value) target:nil action:nil];
     s.controlSize = NSControlSizeSmall;
     s.continuous = YES;
     [s setFrameSize:NSMakeSize(200, 24)];
@@ -534,6 +549,63 @@ static NSView *slider(double value, double most, void (^live)(NSString *), void 
     });
     place(s, box, 0);
     return box;
+}
+
+static void send_color(NSColor *color) {
+    NSColor *c = [color colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+    if (!c) return;
+    send_change(@[@"set", @"border.color", [NSString stringWithFormat:@"#%02lx%02lx%02lx", lround(c.redComponent * 255),
+                                            lround(c.greenComponent * 255), lround(c.blueComponent * 255)]]);
+}
+
+/// Opens the system's colour panel. The panel outlives the page, so it does not belong to a view.
+static void choose_color(void) {
+    static TlAction *picked;
+    NSColorPanel *colors = NSColorPanel.sharedColorPanel;
+    if (!picked) {
+        picked = [TlAction new];
+        picked.run = ^(NSColorPanel *sender) {
+            send_color(sender.color);
+        };
+    }
+    colors.target = nil;
+    colors.showsAlpha = NO;
+    // One change for each pick, not one for every point the pointer passes.
+    colors.continuous = NO;
+    colors.color = border_color();
+    colors.target = picked;
+    colors.action = @selector(fire:);
+    [colors orderFront:nil];
+}
+
+static NSView *color_control(void) {
+    NSString *name = model.values[@"border.color"];
+    BOOL own = [name hasPrefix:@"#"];
+    NSSegmentedControl *kind = choice(@[@"Accent", @"Custom"], own ? 1 : 0, ^(NSInteger index) {
+        if (index == 0) {
+            [NSColorPanel.sharedColorPanel orderOut:nil];
+            send_change(@[@"set", @"border.color", @"accent"]);
+        } else {
+            choose_color();
+            send_color(border_color());
+        }
+    });
+    if (!own) return kind;
+    NSImage *dot = [NSImage imageWithSize:NSMakeSize(16, 16) flipped:NO drawingHandler:^BOOL(NSRect r) {
+        fill_round(r, 8, border_color());
+        ring_round(r, 8, Hairline, 1);
+        return YES;
+    }];
+    NSButton *swatch = [NSButton buttonWithImage:dot target:nil action:nil];
+    swatch.bordered = NO;
+    swatch.toolTip = @"Change the color";
+    swatch.accessibilityLabel = @"Border color";
+    [swatch setFrameSize:NSMakeSize(24, 24)];
+    on(swatch, ^(id sender) { (void)sender; choose_color(); });
+    TlFlat *pair = [[TlFlat alloc] initWithFrame:NSMakeRect(0, 0, 32 + NSWidth(kind.frame), 28)];
+    place(swatch, pair, 0);
+    place(kind, pair, 32);
+    return pair;
 }
 
 static BOOL matches(TlBinding *b) {
@@ -680,7 +752,7 @@ static void page_layout(void) {
     picture.gap = gap;
     NSString *here = display;
     NSView *(^size)(NSString *, NSArray<NSNumber *> *) = ^(NSString *where, NSArray<NSNumber *> *sides) {
-        return slider(gap[sides[0].unsignedIntegerValue].doubleValue, 80, ^(NSString *now) {
+        return slider(gap[sides[0].unsignedIntegerValue].doubleValue, 0, 80, ^(NSString *now) {
             for (NSNumber *i in sides) gap[i.unsignedIntegerValue] = now;
             picture.needsDisplay = YES;
         }, ^(NSString *now) { send_change(@[@"gap", here, where, now]); });
@@ -709,12 +781,26 @@ static void page_layout(void) {
     [rows addObject:row(@"Set each side on its own", nil, sides)];
     card(rows);
 
+    heading(@"Focused window", nil);
+    NSMutableArray *border = [NSMutableArray arrayWithObject:row(@"Show a border", @"Marks the window that gets your typing", toggle(@"border.enabled"))];
+    if (model.values[@"border.enabled"].intValue) {
+        [border addObject:row(@"Style", nil, setting_choice(@"border.style", @[@"Solid", @"Glass", @"Tinted glass"], @[@"solid", @"glass", @"tinted-glass"]))];
+        BOOL solid = border_is(@"solid");
+        // Thinner glass is only a line.
+        [border addObject:row(@"Thickness", nil, slider(model.values[@"border.width"].doubleValue, solid ? 1 : 3, solid ? 8 : 12, ^(NSString *now) {
+            model.values[@"border.width"] = now;
+            picture.needsDisplay = YES;
+        }, ^(NSString *now) { send_change(@[@"set", @"border.width", now]); }))];
+        if (!border_is(@"glass")) [border addObject:row(@"Color", nil, color_control())];
+    }
+    card(border);
+
     heading(@"New workspaces", nil);
     card(@[row(@"Arrange windows as", nil, setting_choice(@"default-root-container-layout", @[@"Tiles", @"Accordion"], @[@"tiles", @"accordion"])),
            row(@"Direction", @"Automatic follows the shape of the display",
                setting_choice(@"default-root-container-orientation", @[@"Automatic", @"Row", @"Column"], @[@"auto", @"horizontal", @"vertical"])),
            row(@"Accordion peek", @"How much of the next window shows at the side",
-               slider(model.values[@"accordion-padding"].doubleValue, 120, nil, ^(NSString *now) { send_change(@[@"set", @"accordion-padding", now]); }))]);
+               slider(model.values[@"accordion-padding"].doubleValue, 0, 120, nil, ^(NSString *now) { send_change(@[@"set", @"accordion-padding", now]); }))]);
 
     heading(@"Tidying up", nil);
     card(@[row(@"Remove containers with one window", @"Keeps the layout free of empty nesting", toggle(@"enable-normalization-flatten-containers")),

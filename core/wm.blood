@@ -190,6 +190,14 @@ pub fn Wm.set_monitors(mut wm: Wm, move monitors: Vec<Monitor>) {
 /// The focused window, or 0. It is the one that was used last on the focused workspace.
 pub fn Wm.focused(wm: Wm) -> u32 { wm.recent_on(wm.focus) }
 
+/// The window that gets the border, or 0. One that covers the gaps has no room around it.
+pub fn Wm.bordered(wm: Wm) -> u32 {
+    let id = wm.focused()
+    if !wm.config.border.on { return 0 }
+    if wm.wins.lookup(id) is .Some(w) && w.fullscreen && w.cover_gaps { return 0 }
+    id
+}
+
 priv fn Wm.recent_on(wm: Wm, name: str) -> u32 {
     let best: u32 = 0
     let score: u64 = 0
