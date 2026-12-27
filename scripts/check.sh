@@ -45,6 +45,11 @@ analyze_native() {
         clang $flags --analyze --analyzer-output text -Xclang -analyzer-werror -o /dev/null "$file" || return 1
     done
 }
+format_native() {
+    xcrun clang-format --dry-run -Werror app/native/*.[mh] check/*.m && return
+    echo "To fix this: xcrun clang-format -i app/native/*.[mh] check/*.m"
+    return 1
+}
 lint_scripts() {
     command -v shellcheck || { echo "shellcheck is missing. Install it with: brew install shellcheck"; return 1; }
     shellcheck -x scripts/*.sh
@@ -56,6 +61,7 @@ step "Lint (blood lint)" blood lint
 step "Logic tests (blood test core)" blood test core
 step "Shell scripts (shellcheck)" lint_scripts
 if [ "$(uname)" = Darwin ]; then
+    step "Mac code, format (clang-format)" format_native
     step "Mac code, no warnings (clang)" compile_native
     step "Mac code, memory bugs (analyzer)" analyze_native
     step "Build and sign the app" scripts/bundle.sh

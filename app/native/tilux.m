@@ -122,8 +122,10 @@ static BOOL starting = YES, flush_queued = NO, rehearsing = NO;
 static void push(TlItem *item) {
     [pending addObject:item];
     // `tl_next` sleeps in the AppKit event loop, which only wakes up for an event.
-    [NSApp postEvent:[NSEvent otherEventWithType:NSEventTypeApplicationDefined location:NSZeroPoint modifierFlags:0
-                                       timestamp:0 windowNumber:0 context:nil subtype:0 data1:0 data2:0]
+    [NSApp postEvent:[NSEvent otherEventWithType:NSEventTypeApplicationDefined location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0 context:nil
+                                         subtype:0
+                                           data1:0
+                                           data2:0]
              atStart:NO];
 }
 
@@ -148,8 +150,7 @@ static void push_frame(uint32_t kind, uint32_t id) {
     CGPoint mouse = CGEventGetLocation(now);
     CFRelease(now);
     TlItem *item = [TlItem new];
-    item->event = (TlEvent){.kind = kind, .id = id, .x = r.origin.x, .y = r.origin.y, .w = r.size.width,
-                            .h = r.size.height, .px = mouse.x, .py = mouse.y};
+    item->event = (TlEvent){.kind = kind, .id = id, .x = r.origin.x, .y = r.origin.y, .w = r.size.width, .h = r.size.height, .px = mouse.x, .py = mouse.y};
     push(item);
 }
 
@@ -205,9 +206,14 @@ static TlItem *describe(AXUIElementRef element, TlApp *owner) {
         dialog = !button || !ax_bool((__bridge AXUIElementRef)button, kAXEnabledAttribute);
     }
     TlItem *item = [TlItem new];
-    item->event = (TlEvent){.kind = EvAdded, .id = ax_window_id(element), .pid = owner.app.processIdentifier,
-                            .flags = dialog ? FlagDialog : 0,
-                            .x = r.origin.x, .y = r.origin.y, .w = r.size.width, .h = r.size.height};
+    item->event = (TlEvent){.kind = EvAdded,
+        .id = ax_window_id(element),
+        .pid = owner.app.processIdentifier,
+        .flags = dialog ? FlagDialog : 0,
+        .x = r.origin.x,
+        .y = r.origin.y,
+        .w = r.size.width,
+        .h = r.size.height};
     item.appId = owner.app.bundleIdentifier ?: @"";
     item.appName = owner.app.localizedName ?: @"";
     id title = ax_copy(element, kAXTitleAttribute);
@@ -236,10 +242,9 @@ static void inspect(TlApp *owner, AXUIElementRef element, BOOL initial, dispatch
                 AXUIElementRef kept = w.element;
                 AXObserverRef observer = owner.observer;
                 dispatch_async(owner.queue, ^{
-                    CFStringRef names[] = {kAXUIElementDestroyedNotification, kAXWindowMiniaturizedNotification,
-                                           kAXWindowDeminiaturizedNotification, kAXMovedNotification, kAXResizedNotification};
-                    for (size_t i = 0; i < sizeof names / sizeof *names; i++)
-                        AXObserverAddNotification(observer, kept, names[i], (void *)(uintptr_t)w.id);
+                    CFStringRef names[] = {kAXUIElementDestroyedNotification, kAXWindowMiniaturizedNotification, kAXWindowDeminiaturizedNotification,
+                        kAXMovedNotification, kAXResizedNotification};
+                    for (size_t i = 0; i < sizeof names / sizeof *names; i++) AXObserverAddNotification(observer, kept, names[i], (void *)(uintptr_t)w.id);
                 });
             }
             if (w && item && !w.reported) {
@@ -314,9 +319,7 @@ static void watch(NSRunningApplication *app, int tries) {
             }
             CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), kCFRunLoopCommonModes);
             if (apps[@(pid)] == owner) [apps removeObjectForKey:@(pid)];
-            if (tries > 0)
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 250 * NSEC_PER_MSEC), dispatch_get_main_queue(),
-                               ^{ watch(app, tries - 1); });
+            if (tries > 0) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 250 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ watch(app, tries - 1); });
         });
     });
 }
@@ -324,7 +327,8 @@ static void watch(NSRunningApplication *app, int tries) {
 static void unwatch(pid_t pid) {
     TlApp *owner = apps[@(pid)];
     if (!owner) return;
-    for (TlWindow *w in windows.allValues) if (w.owner == owner) withdraw(w.id, YES);
+    for (TlWindow *w in windows.allValues)
+        if (w.owner == owner) withdraw(w.id, YES);
     CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(owner.observer), kCFRunLoopCommonModes);
     [apps removeObjectForKey:@(pid)];
 }
@@ -384,11 +388,14 @@ static void on_ax(AXObserverRef observer, AXUIElementRef element, CFStringRef na
 @interface TlStatusTarget : NSObject
 @end
 @implementation TlStatusTarget
-- (void)toggle:(NSStatusBarButton *)sender { tl_panel_toggle(sender); }
+- (void)toggle:(NSStatusBarButton *)sender {
+    tl_panel_toggle(sender);
+}
 @end
 
 static OSStatus on_hotkey(EventHandlerCallRef next, EventRef event, void *context) {
-    (void)next; (void)context;
+    (void)next;
+    (void)context;
     EventHotKeyID key;
     GetEventParameter(event, kEventParamDirectObject, typeEventHotKeyID, NULL, sizeof key, NULL, &key);
     TlItem *item = [TlItem new];
@@ -402,12 +409,12 @@ static OSStatus on_hotkey(EventHandlerCallRef next, EventRef event, void *contex
 /// Since macOS 27.3 people can allow single apps, and the plain question then answers yes as well.
 /// Older versions do not have these two names, so they are looked up at run time.
 uint8_t tl_access(uint8_t ask) {
-    NSDictionary *options = @{(__bridge id)kAXTrustedCheckOptionPrompt : @(ask != 0)};
+    NSDictionary *options = @{(__bridge id)kAXTrustedCheckOptionPrompt: @(ask != 0)};
     if (!AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)options)) return 0;
     CFStringRef *target = dlsym(RTLD_DEFAULT, "kAXTrustedCheckOptionTargetBundleIdentifier");
     CFStringRef *all = dlsym(RTLD_DEFAULT, "kAXTrustedCheckTargetAllApplications");
     if (!target || !all) return 2;
-    NSDictionary *every = @{(__bridge id)*target : (__bridge id)*all};
+    NSDictionary *every = @{(__bridge id) * target: (__bridge id) * all};
     return AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)every) ? 2 : 1;
 }
 
@@ -440,9 +447,7 @@ uint32_t tl_session(uint8_t *out, size_t cap) {
     return (uint32_t)len;
 }
 
-uint8_t tl_aerospace_running(void) {
-    return [NSRunningApplication runningApplicationsWithBundleIdentifier:@"bobko.aerospace"].count > 0;
-}
+uint8_t tl_aerospace_running(void) { return [NSRunningApplication runningApplicationsWithBundleIdentifier:@"bobko.aerospace"].count > 0; }
 
 void tl_sleep_ms(uint32_t ms) { usleep(ms * 1000); }
 
@@ -493,18 +498,19 @@ void tl_start(uint8_t manage) {
 
     NSNotificationCenter *center = NSWorkspace.sharedWorkspace.notificationCenter;
     void (^on)(NSNotificationName, void (^)(NSRunningApplication *)) = ^(NSNotificationName name, void (^run)(NSRunningApplication *)) {
-        [center addObserverForName:name object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
-            run(note.userInfo[NSWorkspaceApplicationKey]);
-        }];
+        [center addObserverForName:name object:nil queue:NSOperationQueue.mainQueue
+                        usingBlock:^(NSNotification *note) { run(note.userInfo[NSWorkspaceApplicationKey]); }];
     };
     on(NSWorkspaceDidLaunchApplicationNotification, ^(NSRunningApplication *app) { watch(app, 20); });
     on(NSWorkspaceDidTerminateApplicationNotification, ^(NSRunningApplication *app) { unwatch(app.processIdentifier); });
     on(NSWorkspaceDidActivateApplicationNotification, ^(NSRunningApplication *app) {
         TlApp *owner = apps[@(app.processIdentifier)];
-        if (owner) report_focus(owner); else watch(app, 20);
+        if (owner) report_focus(owner);
+        else watch(app, 20);
     });
     on(NSWorkspaceDidHideApplicationNotification, ^(NSRunningApplication *app) {
-        for (TlWindow *w in windows.allValues) if (w.owner.app.processIdentifier == app.processIdentifier) withdraw(w.id, NO);
+        for (TlWindow *w in windows.allValues)
+            if (w.owner.app.processIdentifier == app.processIdentifier) withdraw(w.id, NO);
     });
     on(NSWorkspaceDidUnhideApplicationNotification, ^(NSRunningApplication *app) {
         TlApp *owner = apps[@(app.processIdentifier)];
@@ -512,12 +518,17 @@ void tl_start(uint8_t manage) {
     });
     on(NSWorkspaceActiveSpaceDidChangeNotification, ^(NSRunningApplication *app) {
         (void)app;
-        for (TlApp *owner in apps.allValues) if (!owner.app.hidden) scan(owner, NO);
+        for (TlApp *owner in apps.allValues)
+            if (!owner.app.hidden) scan(owner, NO);
     });
-    [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidChangeScreenParametersNotification object:nil
-        queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) { (void)note; push_simple(EvMonitors, 0); }];
+    [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidChangeScreenParametersNotification object:nil queue:NSOperationQueue.mainQueue
+                                                usingBlock:^(NSNotification *note) {
+                                                    (void)note;
+                                                    push_simple(EvMonitors, 0);
+                                                }];
 
-    for (NSRunningApplication *app in NSWorkspace.sharedWorkspace.runningApplications) if (!app.hidden) watch(app, 20);
+    for (NSRunningApplication *app in NSWorkspace.sharedWorkspace.runningApplications)
+        if (!app.hidden) watch(app, 20);
     starting = NO;
 }
 
@@ -547,8 +558,7 @@ static uint32_t put_text(NSString *text, uint8_t *out, size_t cap, size_t *at) {
 void tl_next(TlEvent *out, uint8_t *text, size_t cap) {
     while (pending.count == 0) {
         @autoreleasepool {
-            NSEvent *event = [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:NSDate.distantFuture
-                                                   inMode:NSDefaultRunLoopMode dequeue:YES];
+            NSEvent *event = [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:NSDate.distantFuture inMode:NSDefaultRunLoopMode dequeue:YES];
             if (event) [NSApp sendEvent:event];
         }
     }
@@ -609,8 +619,7 @@ static void set_front(TlWindow *w) {
 static void focus_nothing(void) {
     NSRunningApplication *finder = [NSRunningApplication runningApplicationsWithBundleIdentifier:@"com.apple.finder"].firstObject;
     ProcessSerialNumber psn;
-    if (finder && sky.set_front && sky.psn_for_pid && sky.psn_for_pid(finder.processIdentifier, &psn) == noErr)
-        sky.set_front(&psn, 0, 0x400 /* no windows */);
+    if (finder && sky.set_front && sky.psn_for_pid && sky.psn_for_pid(finder.processIdentifier, &psn) == noErr) sky.set_front(&psn, 0, 0x400 /* no windows */);
 }
 
 static void apply_place(TlWindow *w, TlPlace p) {
@@ -746,9 +755,7 @@ uint8_t tl_bind(uint32_t code, uint32_t mods) {
     return 1;
 }
 
-void tl_title(const uint8_t *text, size_t len) {
-    status.button.title = [[NSString alloc] initWithBytes:text length:len encoding:NSUTF8StringEncoding] ?: @"";
-}
+void tl_title(const uint8_t *text, size_t len) { status.button.title = [[NSString alloc] initWithBytes:text length:len encoding:NSUTF8StringEncoding] ?: @""; }
 
 void tl_exec(const uint8_t *text, size_t len) {
     NSString *line = [[NSString alloc] initWithBytes:text length:len encoding:NSUTF8StringEncoding];

@@ -40,8 +40,7 @@ static void close_panel(void) {
 - (void)drawRect:(NSRect)dirty {
     (void)dirty;
     if (!self.current && !self.hovered) return;
-    NSColor *fill = self.current ? [NSColor.controlAccentColor colorWithAlphaComponent:0.35]
-                                 : [NSColor.labelColor colorWithAlphaComponent:0.10];
+    NSColor *fill = self.current ? [NSColor.controlAccentColor colorWithAlphaComponent:0.35] : [NSColor.labelColor colorWithAlphaComponent:0.10];
     [fill setFill];
     CGFloat r = Radius - Inset;
     [[NSBezierPath bezierPathWithRoundedRect:self.bounds xRadius:r yRadius:r] fill];
@@ -49,12 +48,21 @@ static void close_panel(void) {
 - (void)updateTrackingAreas {
     [super updateTrackingAreas];
     for (NSTrackingArea *area in self.trackingAreas) [self removeTrackingArea:area];
-    [self addTrackingArea:[[NSTrackingArea alloc] initWithRect:self.bounds
-        options:NSTrackingMouseEnteredAndExited | NSTrackingActiveAlways owner:self userInfo:nil]];
+    [self addTrackingArea:[[NSTrackingArea alloc] initWithRect:self.bounds options:NSTrackingMouseEnteredAndExited | NSTrackingActiveAlways owner:self
+                                                      userInfo:nil]];
 }
-- (void)mouseEntered:(NSEvent *)event { (void)event; self.hovered = YES; }
-- (void)mouseExited:(NSEvent *)event { (void)event; self.hovered = NO; }
-- (BOOL)acceptsFirstMouse:(NSEvent *)event { (void)event; return YES; }
+- (void)mouseEntered:(NSEvent *)event {
+    (void)event;
+    self.hovered = YES;
+}
+- (void)mouseExited:(NSEvent *)event {
+    (void)event;
+    self.hovered = NO;
+}
+- (BOOL)acceptsFirstMouse:(NSEvent *)event {
+    (void)event;
+    return YES;
+}
 - (void)mouseUp:(NSEvent *)event {
     if (!NSPointInRect([self convertPoint:event.locationInWindow fromView:nil], self.bounds)) return;
     [self accessibilityPerformPress];
@@ -65,8 +73,12 @@ static void close_panel(void) {
     else tl_push_text(self.kind, self.name);
     return YES;
 }
-- (BOOL)isAccessibilityElement { return YES; }
-- (NSAccessibilityRole)accessibilityRole { return NSAccessibilityButtonRole; }
+- (BOOL)isAccessibilityElement {
+    return YES;
+}
+- (NSAccessibilityRole)accessibilityRole {
+    return NSAccessibilityButtonRole;
+}
 @end
 
 static NSTextField *label(NSString *text, CGFloat size, NSFontWeight weight, NSColor *color) {
@@ -209,7 +221,8 @@ void tl_panel_toggle(NSStatusBarButton *button) {
     if (!panel) {
         panel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, Narrowest, 100)
                                            styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
-                                             backing:NSBackingStoreBuffered defer:YES];
+                                             backing:NSBackingStoreBuffered
+                                               defer:YES];
         panel.level = NSPopUpMenuWindowLevel;
         panel.opaque = NO;
         panel.backgroundColor = NSColor.clearColor;
@@ -225,8 +238,10 @@ void tl_panel_toggle(NSStatusBarButton *button) {
     [panel setFrameOrigin:NSMakePoint(x, NSMinY(item) - NSHeight(panel.frame) - 6)];
     [panel orderFrontRegardless];
     // This sees clicks in other apps only. The panel's own rows and the menu bar item handle theirs.
-    outside_monitor = [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown
-                                                             handler:^(NSEvent *event) { (void)event; close_panel(); }];
+    outside_monitor = [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown handler:^(NSEvent *event) {
+        (void)event;
+        close_panel();
+    }];
 }
 
 /// Takes the current list of workspaces. An open panel follows along.

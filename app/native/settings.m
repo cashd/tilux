@@ -22,7 +22,9 @@ static const CGFloat RowHeight = 44, TallRow = 60, CapHeight = 20;
 @property(assign) BOOL taken;
 @end
 @implementation TlBinding
-- (BOOL)bound { return self.key.length > 0; }
+- (BOOL)bound {
+    return self.key.length > 0;
+}
 @end
 
 @interface TlModel : NSObject
@@ -59,9 +61,17 @@ static TlModel *parse_model(NSString *text) {
             [m.modes addObject:f[1]];
         } else if ([kind isEqual:@"key"] && f.count == 12) {
             TlBinding *b = [TlBinding new];
-            b.mode = f[1]; b.group = f[2]; b.title = f[3]; b.column = f[4]; b.line = f[5]; b.key = f[6];
-            b.code = (uint32_t)f[7].intValue; b.mods = (uint32_t)f[8].intValue;
-            b.cap = f[9]; b.command = f[10]; b.taken = f[11].intValue;
+            b.mode = f[1];
+            b.group = f[2];
+            b.title = f[3];
+            b.column = f[4];
+            b.line = f[5];
+            b.key = f[6];
+            b.code = (uint32_t)f[7].intValue;
+            b.mods = (uint32_t)f[8].intValue;
+            b.cap = f[9];
+            b.command = f[10];
+            b.taken = f[11].intValue;
             [m.bindings addObject:b];
         } else if ([kind isEqual:@"gap"] && f.count == 9) {
             [m.gaps addObject:[[f subarrayWithRange:NSMakeRange(1, 8)] mutableCopy]];
@@ -112,13 +122,30 @@ static void send_change(NSArray<NSString *> *fields) { tl_push_text(EvSettings, 
     [super updateTrackingAreas];
     for (NSTrackingArea *area in self.trackingAreas) [self removeTrackingArea:area];
     [self addTrackingArea:[[NSTrackingArea alloc] initWithRect:self.bounds
-        options:NSTrackingMouseEnteredAndExited | NSTrackingMouseMoved | NSTrackingActiveInKeyWindow owner:self userInfo:nil]];
+                                                       options:NSTrackingMouseEnteredAndExited | NSTrackingMouseMoved | NSTrackingActiveInKeyWindow
+                                                         owner:self
+                                                      userInfo:nil]];
 }
-- (void)mouseEntered:(NSEvent *)event { (void)event; self.hovered = YES; self.needsDisplay = YES; }
-- (void)mouseExited:(NSEvent *)event { (void)event; self.hovered = NO; self.needsDisplay = YES; }
-- (void)mouseMoved:(NSEvent *)event { (void)event; self.needsDisplay = YES; }
-- (BOOL)isAccessibilityElement { return YES; }
-- (NSAccessibilityRole)accessibilityRole { return NSAccessibilityButtonRole; }
+- (void)mouseEntered:(NSEvent *)event {
+    (void)event;
+    self.hovered = YES;
+    self.needsDisplay = YES;
+}
+- (void)mouseExited:(NSEvent *)event {
+    (void)event;
+    self.hovered = NO;
+    self.needsDisplay = YES;
+}
+- (void)mouseMoved:(NSEvent *)event {
+    (void)event;
+    self.needsDisplay = YES;
+}
+- (BOOL)isAccessibilityElement {
+    return YES;
+}
+- (NSAccessibilityRole)accessibilityRole {
+    return NSAccessibilityButtonRole;
+}
 @end
 
 /// One page in the sidebar.
@@ -136,13 +163,22 @@ static void send_change(NSArray<NSString *> *fields) { tl_push_text(EvSettings, 
         configurationByApplyingConfiguration:[NSImageSymbolConfiguration configurationWithHierarchicalColor:color]];
     NSImage *image = [[NSImage imageWithSystemSymbolName:self.symbol accessibilityDescription:nil] imageWithSymbolConfiguration:look];
     NSSize s = image.size;
-    [image drawInRect:NSMakeRect(18 - s.width / 2, 16 - s.height / 2, s.width, s.height) fromRect:NSZeroRect
-            operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
+    [image drawInRect:NSMakeRect(18 - s.width / 2, 16 - s.height / 2, s.width, s.height) fromRect:NSZeroRect operation:NSCompositingOperationSourceOver
+              fraction:1
+        respectFlipped:YES
+                 hints:nil];
     [self.title drawAtPoint:NSMakePoint(34, 8) withAttributes:style(13, current ? NSFontWeightMedium : NSFontWeightRegular, color)];
 }
-- (void)mouseDown:(NSEvent *)event { (void)event; [self accessibilityPerformPress]; }
-- (NSString *)accessibilityLabel { return self.title; }
-- (id)accessibilityValue { return @(self.index == page); }
+- (void)mouseDown:(NSEvent *)event {
+    (void)event;
+    [self accessibilityPerformPress];
+}
+- (NSString *)accessibilityLabel {
+    return self.title;
+}
+- (id)accessibilityValue {
+    return @(self.index == page);
+}
 - (BOOL)accessibilityPerformPress {
     go_to(self.index);
     return YES;
@@ -175,7 +211,11 @@ static void show_toast(NSString *message, NSString *button, dispatch_block_t run
     for (NSString *name in button ? @[@"Cancel", button] : @[]) {
         NSButton *b = [NSButton buttonWithTitle:name target:nil action:nil];
         BOOL yes = name == button;
-        on(b, ^(id sender) { (void)sender; hide_toast(); if (yes) run(); });
+        on(b, ^(id sender) {
+            (void)sender;
+            hide_toast();
+            if (yes) run();
+        });
         if (yes) b.keyEquivalent = @"\r";
         [b sizeToFit];
         x += yes ? 6 : 16;
@@ -188,11 +228,15 @@ static void show_toast(NSString *message, NSString *button, dispatch_block_t run
     toast.frameOrigin = NSMakePoint(round(Sidebar + (PanelWidth - NSWidth(toast.frame)) / 2), 28);
     toast.autoresizingMask = NSViewMaxYMargin;
     [window.contentView addSubview:toast];
-    NSAccessibilityPostNotificationWithUserInfo(window, NSAccessibilityAnnouncementRequestedNotification,
-        @{NSAccessibilityAnnouncementKey : message, NSAccessibilityPriorityKey : @(NSAccessibilityPriorityHigh)});
+    NSAccessibilityPostNotificationWithUserInfo(
+        window, NSAccessibilityAnnouncementRequestedNotification,
+        @{NSAccessibilityAnnouncementKey: message,
+            NSAccessibilityPriorityKey: @(NSAccessibilityPriorityHigh)});
     if (button) return;
     NSView *shown = toast;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ if (toast == shown) hide_toast(); });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        if (toast == shown) hide_toast();
+    });
 }
 
 // ---- Keycaps, which are also the shortcut recorder
@@ -205,7 +249,7 @@ static uint32_t mods_of(NSEventModifierFlags flags) {
 @interface TlKeys : TlHover
 @property(strong) TlBinding *binding;
 /// Reads the command when there is no binding yet, for the row that takes any command.
-@property(copy) NSString *(^typed)(void);
+@property(copy) NSString * (^typed)(void);
 @property(assign) uint32_t held;
 @end
 
@@ -254,31 +298,31 @@ static void start_recording(TlKeys *view) {
     // Tilux's own keys would act instead of being recorded. “recorded” registers them again.
     tl_unbind_all();
     send_change(@[@"record"]);
-    key_monitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown | NSEventMaskFlagsChanged | NSEventMaskLeftMouseDown
-                                                        handler:^NSEvent *(NSEvent *event) {
-        if (event.window != window) return event;
-        if (event.type == NSEventTypeLeftMouseDown) {
-            // Let the click act first: a second click on the same keys must not start over.
-            BOOL same = NSPointInRect([recorder convertPoint:event.locationInWindow fromView:nil], recorder.bounds);
-            stop_recording();
-            return same ? nil : event;
-        }
-        uint32_t mods = mods_of(event.modifierFlags);
-        recorder.held = mods;
-        recorder.needsDisplay = YES;
-        if (event.type == NSEventTypeFlagsChanged || event.isARepeat) return nil;
-        BOOL main = [recorder.binding.mode isEqual:@"main"];
-        if (main && !mods && event.keyCode == KeyEscape) {
-            stop_recording();
-        } else if (main && !mods && event.keyCode == KeyDelete) {
-            TlBinding *b = recorder.binding;
-            stop_recording();
-            if (b.bound) send_change(@[@"unbind", b.mode, b.key]);
-        } else {
-            finish_recording(event.keyCode, mods, event.charactersIgnoringModifiers.uppercaseString ?: @"");
-        }
-        return nil;
-    }];
+    key_monitor = [NSEvent
+        addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown | NSEventMaskFlagsChanged | NSEventMaskLeftMouseDown handler:^NSEvent *(NSEvent *event) {
+            if (event.window != window) return event;
+            if (event.type == NSEventTypeLeftMouseDown) {
+                // Let the click act first: a second click on the same keys must not start over.
+                BOOL same = NSPointInRect([recorder convertPoint:event.locationInWindow fromView:nil], recorder.bounds);
+                stop_recording();
+                return same ? nil : event;
+            }
+            uint32_t mods = mods_of(event.modifierFlags);
+            recorder.held = mods;
+            recorder.needsDisplay = YES;
+            if (event.type == NSEventTypeFlagsChanged || event.isARepeat) return nil;
+            BOOL main = [recorder.binding.mode isEqual:@"main"];
+            if (main && !mods && event.keyCode == KeyEscape) {
+                stop_recording();
+            } else if (main && !mods && event.keyCode == KeyDelete) {
+                TlBinding *b = recorder.binding;
+                stop_recording();
+                if (b.bound) send_change(@[@"unbind", b.mode, b.key]);
+            } else {
+                finish_recording(event.keyCode, mods, event.charactersIgnoringModifiers.uppercaseString ?: @"");
+            }
+            return nil;
+        }];
 }
 
 @implementation TlKeys
@@ -286,9 +330,7 @@ static void start_recording(TlKeys *view) {
     if (recorder == self) return caps_of(self.held, @"");
     return self.binding.bound ? caps_of(self.binding.mods, self.binding.cap) : @[@"+"];
 }
-static CGFloat cap_width(NSString *cap) {
-    return MAX(CapHeight, ceil([cap sizeWithAttributes:style(11, NSFontWeightMedium, NSColor.blackColor)].width) + 11);
-}
+static CGFloat cap_width(NSString *cap) { return MAX(CapHeight, ceil([cap sizeWithAttributes:style(11, NSFontWeightMedium, NSColor.blackColor)].width) + 11); }
 - (NSRect)removeRect {
     CGFloat x = NSWidth(self.bounds);
     for (NSString *cap in self.caps) x -= cap_width(cap) + 3;
@@ -359,7 +401,10 @@ static CGFloat cap_width(NSString *cap) {
     if (!self.binding.bound) return [NSString stringWithFormat:@"%@, no shortcut", self.binding.title];
     return [NSString stringWithFormat:@"%@, %@", self.binding.title, [self.caps componentsJoinedByString:@" "]];
 }
-- (BOOL)accessibilityPerformPress { start_recording(self); return YES; }
+- (BOOL)accessibilityPerformPress {
+    start_recording(self);
+    return YES;
+}
 - (NSArray *)accessibilityCustomActions {
     if (!self.binding.bound) return nil;
     TlBinding *b = self.binding;
@@ -397,7 +442,8 @@ static NSColor *border_color(void) {
 - (void)drawRect:(NSRect)dirty {
     (void)dirty;
     NSScreen *screen = NSScreen.mainScreen;
-    for (NSScreen *s in NSScreen.screens) if ([s.localizedName isEqual:self.gap[1]]) screen = s;
+    for (NSScreen *s in NSScreen.screens)
+        if ([s.localizedName isEqual:self.gap[1]]) screen = s;
     NSSize real = screen.frame.size;
     CGFloat scale = MIN((NSWidth(self.bounds) - 2 * Edge) / real.width, (NSHeight(self.bounds) - 2 * Edge) / real.height);
     NSRect glass = NSMakeRect(0, 0, real.width * scale, real.height * scale);
@@ -411,14 +457,14 @@ static NSColor *border_color(void) {
     CGFloat w = (NSWidth(area) - g[0]) / 2, h = (NSHeight(area) - g[1]) / 2;
     if (w < 4 || h < 4) return;
     NSRect tiles[3] = {NSMakeRect(NSMinX(area), NSMinY(area), w, NSHeight(area)), NSMakeRect(NSMinX(area) + w + g[0], NSMinY(area), w, h),
-                       NSMakeRect(NSMinX(area) + w + g[0], NSMinY(area) + h + g[1], w, h)};
+        NSMakeRect(NSMinX(area) + w + g[0], NSMinY(area) + h + g[1], w, h)};
     for (int i = 0; i < 3; i++) {
         fill_round(tiles[i], 3, tone(0xffffffff, 0x3a3a3aff));
         BOOL bordered = i == 0 && model.values[@"border.enabled"].intValue;
         // To scale it would be too thin to see.
         CGFloat width = bordered ? MAX(1.5, model.values[@"border.width"].doubleValue * scale) : 1;
         ring_round(NSInsetRect(tiles[i], bordered ? -width : 0, bordered ? -width : 0), 3 + (bordered ? width : 0),
-                   bordered ? border_is(@"glass") ? tone(0x00000040, 0xffffff80) : border_color() : Hairline, width);
+            bordered ? border_is(@"glass") ? tone(0x00000040, 0xffffff80) : border_color() : Hairline, width);
     }
 }
 @end
@@ -505,7 +551,10 @@ static NSView *row(NSString *title, NSString *detail, NSView *control) {
 static NSButton *button(NSString *title, dispatch_block_t run) {
     NSButton *b = [NSButton buttonWithTitle:title target:nil action:nil];
     [b sizeToFit];
-    return on(b, ^(id sender) { (void)sender; run(); });
+    return on(b, ^(id sender) {
+        (void)sender;
+        run();
+    });
 }
 
 static NSSwitch *toggle(NSString *name) {
@@ -554,8 +603,10 @@ static NSView *slider(double value, double least, double most, void (^live)(NSSt
 static void send_color(NSColor *color) {
     NSColor *c = [color colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
     if (!c) return;
-    send_change(@[@"set", @"border.color", [NSString stringWithFormat:@"#%02lx%02lx%02lx", lround(c.redComponent * 255),
-                                            lround(c.greenComponent * 255), lround(c.blueComponent * 255)]]);
+    send_change(@[
+        @"set", @"border.color",
+        [NSString stringWithFormat:@"#%02lx%02lx%02lx", lround(c.redComponent * 255), lround(c.greenComponent * 255), lround(c.blueComponent * 255)]
+    ]);
 }
 
 /// Opens the system's colour panel. The panel outlives the page, so it does not belong to a view.
@@ -564,9 +615,7 @@ static void choose_color(void) {
     NSColorPanel *colors = NSColorPanel.sharedColorPanel;
     if (!picked) {
         picked = [TlAction new];
-        picked.run = ^(NSColorPanel *sender) {
-            send_color(sender.color);
-        };
+        picked.run = ^(NSColorPanel *sender) { send_color(sender.color); };
     }
     colors.target = nil;
     colors.showsAlpha = NO;
@@ -601,7 +650,10 @@ static NSView *color_control(void) {
     swatch.toolTip = @"Change the color";
     swatch.accessibilityLabel = @"Border color";
     [swatch setFrameSize:NSMakeSize(24, 24)];
-    on(swatch, ^(id sender) { (void)sender; choose_color(); });
+    on(swatch, ^(id sender) {
+        (void)sender;
+        choose_color();
+    });
     TlFlat *pair = [[TlFlat alloc] initWithFrame:NSMakeRect(0, 0, 32 + NSWidth(kind.frame), 28)];
     place(swatch, pair, 0);
     place(kind, pair, 32);
@@ -653,7 +705,8 @@ static NSArray<NSView *> *table(NSArray<TlBinding *> *cells, NSMutableArray<TlBi
         place(text(named ? [@"Workspace " stringByAppendingString:line] : line, 13, NSFontWeightMedium, TextBase), view, Edge);
         for (NSUInteger c = 0; c < columns.count; c++) {
             TlBinding *found = nil;
-            for (TlBinding *b in cells) if (!found && [b.line isEqual:line] && [b.column isEqual:columns[c]]) found = b;
+            for (TlBinding *b in cells)
+                if (!found && [b.line isEqual:line] && [b.column isEqual:columns[c]]) found = b;
             if (!found) continue;
             [used addObject:found];
             place(keys_view(found, NSMakeRect(0, 0, w - 8, 30)), view, CardWidth - Edge - w * (columns.count - 1 - c) - (w - 8));
@@ -661,7 +714,8 @@ static NSArray<NSView *> *table(NSArray<TlBinding *> *cells, NSMutableArray<TlBi
         [rows addObject:view];
     }
     // A second key for the same command has no place in the table.
-    for (TlBinding *b in cells) if (![used containsObject:b]) [rest addObject:b];
+    for (TlBinding *b in cells)
+        if (![used containsObject:b]) [rest addObject:b];
     return rows;
 }
 
@@ -751,20 +805,24 @@ static void page_layout(void) {
     TlPicture *picture = [[TlPicture alloc] initWithFrame:NSMakeRect(0, 0, CardWidth, 230)];
     picture.gap = gap;
     NSString *here = display;
-    NSView *(^size)(NSString *, NSArray<NSNumber *> *) = ^(NSString *where, NSArray<NSNumber *> *sides) {
-        return slider(gap[sides[0].unsignedIntegerValue].doubleValue, 0, 80, ^(NSString *now) {
-            for (NSNumber *i in sides) gap[i.unsignedIntegerValue] = now;
-            picture.needsDisplay = YES;
-        }, ^(NSString *now) { send_change(@[@"gap", here, where, now]); });
+    NSView * (^size)(NSString *, NSArray<NSNumber *> *) = ^(NSString *where, NSArray<NSNumber *> *sides) {
+        return slider(
+            gap[sides[0].unsignedIntegerValue].doubleValue, 0, 80,
+            ^(NSString *now) {
+                for (NSNumber *i in sides) gap[i.unsignedIntegerValue] = now;
+                picture.needsDisplay = YES;
+            }, ^(NSString *now) { send_change(@[@"gap", here, where, now]); });
     };
     BOOL same_in = [gap[2] isEqual:gap[3]];
     BOOL same_out = [gap[4] isEqual:gap[5]] && [gap[4] isEqual:gap[6]] && [gap[4] isEqual:gap[7]];
     BOOL each = each_side || !same_in || !same_out;
     NSMutableArray *rows = [NSMutableArray arrayWithObject:picture];
     if (each) {
-        [rows addObjectsFromArray:@[row(@"Between columns", nil, size(@"inner.horizontal", @[@2])), row(@"Between rows", nil, size(@"inner.vertical", @[@3])),
+        [rows addObjectsFromArray:@[
+            row(@"Between columns", nil, size(@"inner.horizontal", @[@2])), row(@"Between rows", nil, size(@"inner.vertical", @[@3])),
             row(@"Left edge", nil, size(@"outer.left", @[@4])), row(@"Top edge", nil, size(@"outer.top", @[@5])),
-            row(@"Right edge", nil, size(@"outer.right", @[@6])), row(@"Bottom edge", nil, size(@"outer.bottom", @[@7]))]];
+            row(@"Right edge", nil, size(@"outer.right", @[@6])), row(@"Bottom edge", nil, size(@"outer.bottom", @[@7]))
+        ]];
     } else {
         [rows addObjectsFromArray:@[row(@"Between windows", nil, size(@"inner", @[@2, @3])), row(@"Around the edges", nil, size(@"outer", @[@4, @5, @6, @7]))]];
     }
@@ -787,32 +845,40 @@ static void page_layout(void) {
         [border addObject:row(@"Style", nil, setting_choice(@"border.style", @[@"Solid", @"Glass", @"Tinted glass"], @[@"solid", @"glass", @"tinted-glass"]))];
         BOOL solid = border_is(@"solid");
         // Thinner glass is only a line.
-        [border addObject:row(@"Thickness", nil, slider(model.values[@"border.width"].doubleValue, solid ? 1 : 3, solid ? 8 : 12, ^(NSString *now) {
-            model.values[@"border.width"] = now;
-            picture.needsDisplay = YES;
-        }, ^(NSString *now) { send_change(@[@"set", @"border.width", now]); }))];
+        [border addObject:row(@"Thickness", nil,
+                              slider(
+                                  model.values[@"border.width"].doubleValue, solid ? 1 : 3, solid ? 8 : 12,
+                                  ^(NSString *now) {
+                                      model.values[@"border.width"] = now;
+                                      picture.needsDisplay = YES;
+                                  }, ^(NSString *now) { send_change(@[@"set", @"border.width", now]); }))];
         if (!border_is(@"glass")) [border addObject:row(@"Color", nil, color_control())];
     }
     card(border);
 
     heading(@"New workspaces", nil);
-    card(@[row(@"Arrange windows as", nil, setting_choice(@"default-root-container-layout", @[@"Tiles", @"Accordion"], @[@"tiles", @"accordion"])),
-           row(@"Direction", @"Automatic follows the shape of the display",
-               setting_choice(@"default-root-container-orientation", @[@"Automatic", @"Row", @"Column"], @[@"auto", @"horizontal", @"vertical"])),
-           row(@"Accordion peek", @"How much of the next window shows at the side",
-               slider(model.values[@"accordion-padding"].doubleValue, 0, 120, nil, ^(NSString *now) { send_change(@[@"set", @"accordion-padding", now]); }))]);
+    card(@[
+        row(@"Arrange windows as", nil, setting_choice(@"default-root-container-layout", @[@"Tiles", @"Accordion"], @[@"tiles", @"accordion"])),
+        row(@"Direction", @"Automatic follows the shape of the display",
+            setting_choice(@"default-root-container-orientation", @[@"Automatic", @"Row", @"Column"], @[@"auto", @"horizontal", @"vertical"])),
+        row(@"Accordion peek", @"How much of the next window shows at the side",
+            slider(model.values[@"accordion-padding"].doubleValue, 0, 120, nil, ^(NSString *now) { send_change(@[@"set", @"accordion-padding", now]); }))
+    ]);
 
     heading(@"Tidying up", nil);
-    card(@[row(@"Remove containers with one window", @"Keeps the layout free of empty nesting", toggle(@"enable-normalization-flatten-containers")),
-           row(@"Alternate rows and columns", @"A container inside a row becomes a column, and the other way round",
-               toggle(@"enable-normalization-opposite-orientation-for-nested-containers"))]);
+    card(@[
+        row(@"Remove containers with one window", @"Keeps the layout free of empty nesting", toggle(@"enable-normalization-flatten-containers")),
+        row(@"Alternate rows and columns", @"A container inside a row becomes a column, and the other way round",
+            toggle(@"enable-normalization-opposite-orientation-for-nested-containers"))
+    ]);
 }
 
 /// An app for the icon of a rule that only knows a name.
 static NSURL *app_named(NSString *name) {
     if (!name.length) return nil;
     for (NSRunningApplication *app in NSWorkspace.sharedWorkspace.runningApplications)
-        if (app.activationPolicy == NSApplicationActivationPolicyRegular && [app.localizedName localizedCaseInsensitiveContainsString:name]) return app.bundleURL;
+        if (app.activationPolicy == NSApplicationActivationPolicyRegular && [app.localizedName localizedCaseInsensitiveContainsString:name])
+            return app.bundleURL;
     NSURL *url = [[NSURL fileURLWithPath:@"/Applications"] URLByAppendingPathComponent:[name stringByAppendingPathExtension:@"app"]];
     return [url checkResourceIsReachableAndReturnError:nil] ? url : nil;
 }
@@ -834,7 +900,8 @@ static NSView *app_row(NSArray<NSString *> *rule) {
     if (others.length) [facts addObject:[@"Also runs " stringByAppendingString:others]];
     if (!facts.count) [facts addObject:app.length ? url ? app : @"Not installed" : named.length ? @"Matches the app's name" : @"Every new window"];
     NSTextField *name = text(title, 13, NSFontWeightMedium, TextBase), *more = text([facts componentsJoinedByString:@". "], 12, NSFontWeightRegular, TextMuted);
-    for (NSTextField *f in @[name, more]) if (NSWidth(f.frame) > 210) [f setFrameSize:NSMakeSize(210, NSHeight(f.frame))];
+    for (NSTextField *f in @[name, more])
+        if (NSWidth(f.frame) > 210) [f setFrameSize:NSMakeSize(210, NSHeight(f.frame))];
     more.toolTip = more.stringValue;
     name.frameOrigin = NSMakePoint(Edge + 40, 12);
     more.frameOrigin = NSMakePoint(Edge + 40, 31);
@@ -846,12 +913,16 @@ static NSView *app_row(NSArray<NSString *> *rule) {
     remove.contentTintColor = TextFaint;
     remove.toolTip = @"Remove rule";
     [remove setFrameSize:NSMakeSize(20, 20)];
-    on(remove, ^(id sender) { (void)sender; send_change(@[@"rule-remove", index]); });
+    on(remove, ^(id sender) {
+        (void)sender;
+        send_change(@[@"rule-remove", index]);
+    });
     place(remove, view, CardWidth - Edge - 16);
 
     NSPopUpButton *where = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
     [where addItemWithTitle:@"Any workspace"];
-    NSArray<NSString *> *names = [model.workspaces containsObject:workspace] || !workspace.length ? model.workspaces : [model.workspaces arrayByAddingObject:workspace];
+    NSArray<NSString *> *names =
+        [model.workspaces containsObject:workspace] || !workspace.length ? model.workspaces : [model.workspaces arrayByAddingObject:workspace];
     // By menu item, because titles that repeat would be merged by the button.
     for (NSString *n in names) [where.menu addItem:[[NSMenuItem alloc] initWithTitle:[@"Workspace " stringByAppendingString:n] action:nil keyEquivalent:@""]];
     [where selectItemAtIndex:workspace.length ? (NSInteger)[names indexOfObject:workspace] + 1 : 0];
@@ -888,9 +959,8 @@ static void choose_app(void) {
 static void page_apps(void) {
     NSPopUpButton *add = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:YES];
     [add addItemWithTitle:@"Add app"];
-    NSArray *running = [NSWorkspace.sharedWorkspace.runningApplications sortedArrayUsingComparator:^(NSRunningApplication *a, NSRunningApplication *b) {
-        return [a.localizedName ?: @"" localizedCaseInsensitiveCompare:b.localizedName ?: @""];
-    }];
+    NSArray *running = [NSWorkspace.sharedWorkspace.runningApplications sortedArrayUsingComparator:^(
+        NSRunningApplication *a, NSRunningApplication *b) { return [a.localizedName ?: @"" localizedCaseInsensitiveCompare:b.localizedName ?: @""]; }];
     for (NSRunningApplication *app in running) {
         if (app.activationPolicy != NSApplicationActivationPolicyRegular || !app.bundleIdentifier || !app.localizedName) continue;
         NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:app.localizedName action:nil keyEquivalent:@""];
@@ -950,11 +1020,14 @@ static void page_general(void) {
     place(reload, pair, NSWidth(open.frame) + 6);
     [pair setFrameSize:NSMakeSize(NSMaxX(reload.frame), 32)];
     at = 4;
-    card(@[row(@"Config file", model.path.stringByAbbreviatingWithTildeInPath, pair),
-           row(@"Open at login", nil, tl_login_switch(^(NSString *why) { show_toast(why, nil, nil); })),
-           row(@"Pointer follows the display in focus", nil, toggle(@"pointer-follows"))]);
-    if (!model.own) note(@"This is your AeroSpace file, and Tilux never changes it. Your first change here makes a copy at "
-                         @"~/.config/tilux/tilux.toml, and Tilux uses that from then on.");
+    card(@[
+        row(@"Config file", model.path.stringByAbbreviatingWithTildeInPath, pair), row(@"Open at login", nil, tl_login_switch(^(NSString *why) {
+            show_toast(why, nil, nil);
+        })), row(@"Pointer follows the display in focus", nil, toggle(@"pointer-follows"))
+    ]);
+    if (!model.own)
+        note(@"This is your AeroSpace file, and Tilux never changes it. Your first change here makes a copy at "
+             @"~/.config/tilux/tilux.toml, and Tilux uses that from then on.");
 
     heading(@"Shell commands", nil);
     NSMutableArray *rows = [NSMutableArray arrayWithObject:row(@"Allow shell commands", @"They run with Tilux's access to your Mac", shell_switch())];
@@ -1005,7 +1078,8 @@ static NSString *const Symbols[PageCount] = {@"keyboard", @"rectangle.split.2x1"
 static void build(void) {
     stop_recording();
     for (NSView *view in sidebar.subviews.copy) [view removeFromSuperview];
-    for (NSView *view in panel.subviews.copy) if (view != scroll && view != edge) [view removeFromSuperview];
+    for (NSView *view in panel.subviews.copy)
+        if (view != scroll && view != edge) [view removeFromSuperview];
     for (int i = 0; i < PageCount; i++) {
         TlTab *tab = [[TlTab alloc] initWithFrame:NSMakeRect(10, 52 + 34 * i, Sidebar - 20, 32)];
         tab.index = i;
@@ -1075,8 +1149,11 @@ static void go_to(int index) {
     if (mods_of(event.modifierFlags) != ModCmd) return NO;
     NSString *key = event.charactersIgnoringModifiers;
     BOOL typing = [self.firstResponder isKindOfClass:NSText.class];
-    SEL edit = [key isEqual:@"c"] ? @selector(copy:) : [key isEqual:@"v"] ? @selector(paste:) : [key isEqual:@"x"] ? @selector(cut:)
-             : [key isEqual:@"a"] ? @selector(selectAll:) : NULL;
+    SEL edit = [key isEqual:@"c"]   ? @selector(copy:)
+               : [key isEqual:@"v"] ? @selector(paste:)
+               : [key isEqual:@"x"] ? @selector(cut:)
+               : [key isEqual:@"a"] ? @selector(selectAll:)
+                                    : NULL;
     if (typing && edit) return [NSApp sendAction:edit to:nil from:self];
     if ([key isEqual:@"w"]) {
         [self performClose:nil];
@@ -1092,7 +1169,10 @@ static void go_to(int index) {
     }
     return YES;
 }
-- (void)windowDidResignKey:(NSNotification *)note { (void)note; stop_recording(); }
+- (void)windowDidResignKey:(NSNotification *)note {
+    (void)note;
+    stop_recording();
+}
 - (void)windowWillClose:(NSNotification *)note {
     (void)note;
     stop_recording();
@@ -1103,10 +1183,10 @@ static void go_to(int index) {
 
 void tl_settings_open(void) {
     if (!window) {
-        NSWindowStyleMask look = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable |
-                                 NSWindowStyleMaskResizable | NSWindowStyleMaskFullSizeContentView;
-        TlSettingsWindow *made = [[TlSettingsWindow alloc] initWithContentRect:NSMakeRect(0, 0, Width, 660) styleMask:look
-                                                                       backing:NSBackingStoreBuffered defer:YES];
+        NSWindowStyleMask look = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable |
+                                 NSWindowStyleMaskFullSizeContentView;
+        TlSettingsWindow *made = [[TlSettingsWindow alloc] initWithContentRect:NSMakeRect(0, 0, Width, 660) styleMask:look backing:NSBackingStoreBuffered
+                                                                         defer:YES];
         window = made;
         made.delegate = made;
         made.title = @"Tilux Settings";
@@ -1143,7 +1223,10 @@ void tl_settings_open(void) {
         [surface addSubview:edge];
         scroll.contentView.postsBoundsChangedNotifications = YES;
         [NSNotificationCenter.defaultCenter addObserverForName:NSViewBoundsDidChangeNotification object:scroll.contentView queue:nil
-            usingBlock:^(NSNotification *change) { (void)change; edge.hidden = NSMinY(scroll.contentView.bounds) < 1; }];
+                                                    usingBlock:^(NSNotification *change) {
+                                                        (void)change;
+                                                        edge.hidden = NSMinY(scroll.contentView.bounds) < 1;
+                                                    }];
         NSGlassEffectView *glass = tl_on_glass(root, 0);
         glass.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
         // Keeps the sidebar readable over a colourful window.

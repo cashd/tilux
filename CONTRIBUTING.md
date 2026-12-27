@@ -11,9 +11,10 @@ Xcode Command Line Tools and [ShellCheck](https://www.shellcheck.net) (`brew ins
 scripts/check.sh
 ```
 
-This runs every check that leaves the screen alone: types, lints, logic tests, shell scripts, and on a Mac also compiler
-warnings, Clang's analyzer and the build of `build/Tilux.app`. A warning counts as a failure. `blood-lint.json` turns
-off two lints about the style of parameters, and the other lints apply everywhere.
+This runs every check that leaves the screen alone: types, lints, logic tests, shell scripts, and on a Mac also format,
+compiler warnings, Clang's analyzer and the build of `build/Tilux.app`. A warning counts as a failure. `blood-lint.json` turns
+off two lints about the style of parameters, and the other lints apply everywhere. The style of the Mac code is in
+`.clang-format`. Blood has no formatter yet, so follow the code around yours.
 
 ## Speed and flash check
 
