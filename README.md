@@ -67,6 +67,8 @@ Tilux parks windows as well, and changes what happens around it:
   `blood test core` runs anywhere.
 - `app/main.blood` is the event loop. `app/native/tilux.m` talks to macOS, `app/native/panel.m` draws the
   menu bar panel, and `app/native/settings.m` the settings window.
+- `app/icon/Tilux.icon` is the app icon and opens in Icon Composer. After a change, run `scripts/icon.sh` on a Mac with
+  Xcode 26.0 and commit what it compiles. Building Tilux only copies those files.
 - `scripts/smoke.sh` drives real windows on a throwaway Mac. CI runs it.
 
 ## Contributing
