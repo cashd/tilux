@@ -47,7 +47,7 @@ analyze_native() {
 }
 lint_scripts() {
     command -v shellcheck || { echo "shellcheck is missing. Install it with: brew install shellcheck"; return 1; }
-    shellcheck scripts/*.sh
+    shellcheck -x scripts/*.sh
 }
 
 step "Fetch packages" blood pkg fetch
