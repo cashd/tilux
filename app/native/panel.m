@@ -10,6 +10,8 @@ static const CGFloat Width = 260, RowHeight = 34, Inset = 8, Radius = 20;
 static const CGFloat Padding = 12;
 /// A text field keeps this much empty space on each side of its text.
 static const CGFloat TextMargin = 2;
+/// App icons keep about this much empty space around their artwork.
+static const CGFloat IconMargin = 1;
 static const NSUInteger MostIcons = 6;
 
 static NSPanel *panel;
@@ -131,6 +133,8 @@ static TlRow *workspace_row(NSString *line, NSRect frame) {
         put(more, row, x);
         x -= 4 - TextMargin;
         [apps removeObjectsInRange:NSMakeRange(MostIcons, apps.count - MostIcons)];
+    } else {
+        x += IconMargin;
     }
     for (NSRunningApplication *app in apps.reverseObjectEnumerator) {
         NSImageView *icon = [NSImageView imageViewWithImage:app.icon];
