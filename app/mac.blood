@@ -44,7 +44,7 @@ pub struct RawMonitor {
     pub pad: u32
 }
 
-/// `native/tilux.m`, `native/panel.m` and `native/settings.m`
+/// `native/tilux.m`, `native/border.m`, `native/panel.m` and `native/settings.m`
 pub extern service Mac {
     fn trusted(prompt: u8) -> u8 = "tl_trusted"
     fn wait_for_trust() = "tl_wait_for_trust"
@@ -58,7 +58,9 @@ pub extern service Mac {
     fn next(mut event: RawEvent, mut text: [u8]) = "tl_next"
     fn monitor_count() -> u32 = "tl_monitor_count"
     fn monitor(index: u32, mut out: RawMonitor, mut name: [u8]) = "tl_monitor"
-    fn apply(places: [RawPlace], change_focus: u8, focus: u32) -> u32 = "tl_apply"
+    fn apply(places: [RawPlace], change_focus: u8, focus: u32, bordered: u32) -> u32 = "tl_apply"
+    fn border(id: u32, width: f64, color: u32, style: u32) = "tl_border"
+    fn border_show() = "tl_border_show"
     fn close(id: u32) = "tl_close"
     fn mouse(x: f64, y: f64, w: f64, h: f64, lazy: u8) = "tl_mouse"
     fn unbind_all() = "tl_unbind_all"

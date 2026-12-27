@@ -233,6 +233,18 @@ test "fullscreen covers the gaps and toggles back" {
     assert frame_of(wm.plan(), 2).w == 470.0
 }
 
+test "the border follows the focus and leaves with it" {
+    let wm = start("$CONFIG\n[border]\nenabled = true", [laptop()])?
+    assert wm.bordered() == 0
+    open(mut wm, 2)
+    assert wm.bordered() == wm.focused() && wm.bordered() != 0
+    let _ = key(mut wm, "fullscreen --no-outer-gaps")?
+    assert wm.bordered() == 0
+    let _ = key(mut wm, "fullscreen --no-outer-gaps")?
+    let _ = key(mut wm, "workspace 5")?
+    assert wm.bordered() == 0
+}
+
 test "floating windows keep their place across a switch" {
     let wm = start(CONFIG, [laptop()])?
     open(mut wm, 1)
