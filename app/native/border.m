@@ -16,8 +16,6 @@ enum { WindowClosed = 804, WindowMoved = 806, WindowResized = 807, WindowReorder
 enum { Solid, Glass, TintedGlass };
 
 static const CGFloat UsualRadius = 16;
-/// Room for the soft shadow that glass casts, which the panel would cut off.
-static const CGFloat GlassRoom = 24;
 
 static struct {
     int cid;
@@ -183,11 +181,10 @@ static void fit_glass(NSRect at, CGFloat radius, CGFloat overlap, NSColor *color
             glass = view = [[NSGlassEffectView alloc] initWithFrame:at];
             [panel.contentView addSubview:view];
         }
-        // Tinted glass shows on any background, so it can be the clear kind, which bends light the
-        // most. Without a tint, clear glass can't be seen on white.
-        BOOL tinted = want.style == TintedGlass;
-        view.style = tinted ? NSGlassEffectViewStyleClear : NSGlassEffectViewStyleRegular;
-        view.tintColor = tinted ? [color colorWithAlphaComponent:color.alphaComponent * 0.6] : nil;
+        // The clear kind bends light the most. The regular kind also casts a shadow, on the window too.
+        // Clear glass can't be seen on white, so even plain glass gets a little grey.
+        view.style = NSGlassEffectViewStyleClear;
+        view.tintColor = want.style == TintedGlass ? [color colorWithAlphaComponent:color.alphaComponent * 0.6] : [NSColor colorWithWhite:0.5 alpha:0.3];
         if (!NSEqualRects(view.frame, at)) view.frame = at;
         CGRect shape = CGRectMake(radius, want.width, at.size.width, at.size.height);
         if (CGRectEqualToRect(shape, cut)) return;
@@ -272,7 +269,7 @@ void tl_border_update(const CGRect *expected) {
                                -want.width, -want.width);
     // A panel sits on whole points, and the ring takes up the rest.
     BOOL solid = want.style == Solid;
-    NSRect frame = NSIntegralRect(solid ? outer : NSInsetRect(outer, -GlassRoom, -GlassRoom));
+    NSRect frame = NSIntegralRect(outer);
     CGFloat radius = corner_radius(want.id);
     NSColor *color = want.color ? [NSColor colorWithSRGBRed:(want.color >> 24) / 255.0 green:(want.color >> 16 & 255) / 255.0
                                                        blue:(want.color >> 8 & 255) / 255.0 alpha:(want.color & 255) / 255.0]
