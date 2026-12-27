@@ -15,7 +15,8 @@ priv fn setup(mut s: Source, move config: core.Config, broken: str) -> Option<co
         let op = describe(event, text).title
         if op == "closed" { return .None }
         if op == "open" {
-            Mac.setup(core.setup_model(c, false, std.sys.Fs.exists(s.own) ?? false, std.sys.Fs.exists(s.path) ?? false, broken, []))
+            let found = broken.is_empty() && (std.sys.Fs.exists(s.path) ?? false)
+            Mac.setup(core.setup_model(c, false, found, broken, []))
             continue
         }
         match try begin(mut s, op) {
@@ -26,14 +27,14 @@ priv fn setup(mut s: Source, move config: core.Config, broken: str) -> Option<co
     .None
 }
 
-/// `start keep`, or `start fresh` with a modifier and the direction keys, between tabs. Writes the
-/// first config file for a fresh start, and never over one that is there.
+/// `start`, and for a fresh start the modifier after a tab. That writes the first config file, and
+/// never over one that is there.
 priv fn begin(mut s: Source, op: str) -> core.Config needs { Mac, std.sys.Fs } fails { core.BadConfig } {
     let f = op.split("\t")
     if Mac.aerospace_running() != 0 { fail core.BadConfig { why: "AeroSpace is still running." } }
     if Mac.access(0) == 0 { fail core.BadConfig { why: "Tilux has no access yet." } }
-    if f.len() == 4 && f[1] == "fresh" && !(std.sys.Fs.exists(s.own) ?? true) {
-        let first = core.starter_config(f[2], f[3]) catch { e => fail core.BadConfig { why: e.why } }
+    if f.len() == 2 && !(std.sys.Fs.exists(s.own) ?? true) {
+        let first = core.starter_config(f[1]) catch { e => fail core.BadConfig { why: e.why } }
         if (try save(s.own, first)).is_err() {
             fail core.BadConfig { why: "The shortcuts could not be saved to ${s.own}." }
         }
@@ -43,7 +44,6 @@ priv fn begin(mut s: Source, op: str) -> core.Config needs { Mac, std.sys.Fs } f
 }
 
 /// Tells an open setup window how to try Tilux from where the person is now.
-priv fn show_setup(s: Source, wm: core.Wm) needs { Mac, std.sys.Fs } {
-    let own = std.sys.Fs.exists(s.own) ?? false
-    Mac.setup(core.setup_model(wm.config, true, own, true, "", core.practice(wm.config, wm.focus, s.taken)))
+priv fn show_setup(s: Source, wm: core.Wm) needs { Mac } {
+    Mac.setup(core.setup_model(wm.config, true, true, "", core.practice(wm.config, wm.focus, s.taken)))
 }

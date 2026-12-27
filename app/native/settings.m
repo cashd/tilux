@@ -101,7 +101,25 @@ static void build_page(BOOL keep_place);
 
 static void send_change(NSArray<NSString *> *fields) { tl_push_text(EvSettings, [fields componentsJoinedByString:@"\t"]); }
 
-// ---- Sidebar
+// ---- Small views
+
+/// A view that knows when the pointer is over it.
+@interface TlHover : TlFlat
+@property(assign, nonatomic) BOOL hovered;
+@end
+@implementation TlHover
+- (void)updateTrackingAreas {
+    [super updateTrackingAreas];
+    for (NSTrackingArea *area in self.trackingAreas) [self removeTrackingArea:area];
+    [self addTrackingArea:[[NSTrackingArea alloc] initWithRect:self.bounds
+        options:NSTrackingMouseEnteredAndExited | NSTrackingMouseMoved | NSTrackingActiveInKeyWindow owner:self userInfo:nil]];
+}
+- (void)mouseEntered:(NSEvent *)event { (void)event; self.hovered = YES; self.needsDisplay = YES; }
+- (void)mouseExited:(NSEvent *)event { (void)event; self.hovered = NO; self.needsDisplay = YES; }
+- (void)mouseMoved:(NSEvent *)event { (void)event; self.needsDisplay = YES; }
+- (BOOL)isAccessibilityElement { return YES; }
+- (NSAccessibilityRole)accessibilityRole { return NSAccessibilityButtonRole; }
+@end
 
 /// One page in the sidebar.
 @interface TlTab : TlHover
@@ -851,11 +869,6 @@ static void page_general(void) {
            row(@"Pointer follows the display in focus", nil, toggle(@"pointer-follows"))]);
     if (!model.own) note(@"This is your AeroSpace file, and Tilux never changes it. Your first change here makes a copy at "
                          @"~/.config/tilux/tilux.toml, and Tilux uses that from then on.");
-
-    if (tl_running()) {
-        heading(@"Help", nil);
-        card(@[row(@"Guided setup", @"Shows the first steps again and changes nothing", button(@"Open", ^{ tl_setup_open(); }))]);
-    }
 
     heading(@"Shell commands", nil);
     NSMutableArray *rows = [NSMutableArray arrayWithObject:row(@"Allow shell commands", @"They run with Tilux's access to your Mac", shell_switch())];

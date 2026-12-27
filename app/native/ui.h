@@ -69,11 +69,6 @@ static inline void ring_round(NSRect r, CGFloat radius, NSColor *color, CGFloat 
 @property(strong) NSArray<NSNumber *> *lines;
 @end
 
-/// A view that knows when the pointer is over it.
-@interface TlHover : TlFlat
-@property(assign, nonatomic) BOOL hovered;
-@end
-
 /// Runs a block when a control is used, and lives as long as the control.
 @interface TlAction : NSObject
 @property(copy) void (^run)(id sender);

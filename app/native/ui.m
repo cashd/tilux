@@ -19,20 +19,6 @@
 - (void)fire:(id)sender { self.run(sender); }
 @end
 
-@implementation TlHover
-- (void)updateTrackingAreas {
-    [super updateTrackingAreas];
-    for (NSTrackingArea *area in self.trackingAreas) [self removeTrackingArea:area];
-    [self addTrackingArea:[[NSTrackingArea alloc] initWithRect:self.bounds
-        options:NSTrackingMouseEnteredAndExited | NSTrackingMouseMoved | NSTrackingActiveInKeyWindow owner:self userInfo:nil]];
-}
-- (void)mouseEntered:(NSEvent *)event { (void)event; self.hovered = YES; self.needsDisplay = YES; }
-- (void)mouseExited:(NSEvent *)event { (void)event; self.hovered = NO; self.needsDisplay = YES; }
-- (void)mouseMoved:(NSEvent *)event { (void)event; self.needsDisplay = YES; }
-- (BOOL)isAccessibilityElement { return YES; }
-- (NSAccessibilityRole)accessibilityRole { return NSAccessibilityButtonRole; }
-@end
-
 NSView *tl_login_switch(void (^failed)(NSString *why)) {
     NSSwitch *s = [NSSwitch new];
     s.controlSize = NSControlSizeSmall;

@@ -14,10 +14,10 @@ scripts/bundle.sh --install
 open ~/Applications/Tilux.app
 ```
 
-The first start opens a guided setup. It offers to keep your AeroSpace shortcuts or writes a small set of new ones,
-shows how to give Tilux access, and ends with a first workspace switch. No window moves before you click Start Tilux.
-Setup also opens when Tilux has lost its access or AeroSpace is still running. `tilux --setup` and
-Settings > General open it again.
+The first start opens a short guided setup. It opens the page where macOS gives access, goes on by itself once
+Tilux has it, and ends with a first workspace switch. Your AeroSpace shortcuts are kept. Without an AeroSpace file it
+writes a small set of new ones to `tilux.toml`. No window moves before you click Start. Setup also opens when Tilux
+has lost its access or AeroSpace is still running, and with `tilux --setup`.
 
 Tilux needs access to move other apps' windows. On macOS 27.3 and later that is Privacy & Security >
 System & App Protection Override, on macOS 27.0 to 27.2 Device Control and Data Access, and before that Accessibility.

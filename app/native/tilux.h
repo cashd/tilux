@@ -12,12 +12,6 @@ void tl_panel_toggle(NSStatusBarButton *button);
 /// Opens the settings window, or brings it forward.
 void tl_settings_open(void);
 
-/// Opens guided setup, or brings it forward.
-void tl_setup_open(void);
-
-/// Whether Tilux arranges windows now, and not only shows its settings or setup.
-BOOL tl_running(void);
-
 /// What macOS lets Tilux move: 0 is nothing, 1 the windows of some apps, 2 those of every app.
 /// `ask` makes macOS ask, and list Tilux where access is given.
 uint8_t tl_access(uint8_t ask);

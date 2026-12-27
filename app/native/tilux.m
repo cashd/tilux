@@ -407,8 +407,6 @@ uint8_t tl_access(uint8_t ask) {
     return AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)every) ? 2 : 1;
 }
 
-BOOL tl_running(void) { return status != nil; }
-
 static BOOL chain_is_mine(NSString *path) {
     char real[PATH_MAX];
     if (!realpath(path.fileSystemRepresentation, real)) return NO;

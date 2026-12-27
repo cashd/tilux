@@ -2,15 +2,9 @@ namespace core
 
 // What guided setup decides: the first config file, and which keys to practise with.
 
-/// Shortcuts for someone who has no config file yet. `mods` is `alt` or `ctrl-alt`, and `keys` is
-/// `letters` for H J K L or `arrows`.
-pub fn starter_config(mods: str, keys: str) -> str fails { BadEdit } {
+/// Shortcuts for someone who has no config file yet. `mods` is `alt` or `ctrl-alt`.
+pub fn starter_config(mods: str) -> str fails { BadEdit } {
     if mods != "alt" && mods != "ctrl-alt" { return no("Unknown modifier '$mods'.")? }
-    let sides: Vec<str> = match keys {
-        "letters" => ["h", "j", "k", "l"],
-        "arrows" => ["left", "down", "up", "right"],
-        _ => no("Unknown keys '$keys'.")?,
-    }
     let out = """
 # Written by Tilux's guided setup. Change it here or in Settings.
 # The format is AeroSpace's: https://nikitabobko.github.io/AeroSpace/guide
@@ -26,6 +20,7 @@ outer.right = 8
 [mode.main.binding]
 
 """
+    let sides: [str; 4] = ["h", "j", "k", "l"]
     let names: [str; 4] = ["left", "down", "up", "right"]
     for i in 0..4 { put_binding(mut out, "$mods-${sides[i]}", "focus ${names[i]}") }
     for i in 0..4 { put_binding(mut out, "$mods-shift-${sides[i]}", "move ${names[i]}") }
@@ -73,13 +68,11 @@ pub fn practice(c: Config, at: str, taken: Vec<Chord>) -> Vec<Practice> {
 }
 
 /// What the setup window shows, one item per line with fields between tabs. `state`: whether Tilux
-/// runs, whether it has its own config file, whether there is any file, shortcuts, app rules and skipped settings in the
-/// file in use, and why that file cannot be used. `try`: workspace, modifiers and key cap.
-pub fn setup_model(c: Config, running: bool, own: bool, found: bool, broken: str, steps: Vec<Practice>) -> str {
-    let keys: u64 = 0
-    for m in c.modes { keys += m.bindings.len() }
+/// runs, whether there is a config file that it can use, skipped settings in that file, and why it cannot
+/// be used. `try`: workspace, modifiers and key cap.
+pub fn setup_model(c: Config, running: bool, found: bool, broken: str, steps: Vec<Practice>) -> str {
     let out = ""
-    put(mut out, ["state", yes(running), yes(own), yes(found), "$keys", "${c.rules.len()}", "${c.warnings.len()}", broken.clone()])
+    put(mut out, ["state", yes(running), yes(found), "${c.warnings.len()}", broken.clone()])
     for s in steps { put(mut out, ["try", s.workspace.clone(), "${s.chord.mods}", key_cap(s.chord.code)]) }
     out
 }
