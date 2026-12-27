@@ -1,7 +1,5 @@
 // The Liquid Glass panel under the menu bar item: one row per workspace in use, with the icons of
 // its apps. A click on a row goes there.
-//
-// Needs the macOS 26 SDK to build. On macOS 15 the panel uses the older frosted material.
 
 #include "tilux.h"
 
@@ -187,22 +185,11 @@ static NSView *build_rows(void) {
     return body;
 }
 
-NSView *tl_on_glass(NSView *body, CGFloat radius) {
-    if (@available(macOS 26.0, *)) {
-        NSGlassEffectView *glass = [[NSGlassEffectView alloc] initWithFrame:body.frame];
-        glass.cornerRadius = radius;
-        glass.contentView = body;
-        return glass;
-    }
-    NSVisualEffectView *frost = [[NSVisualEffectView alloc] initWithFrame:body.frame];
-    frost.material = NSVisualEffectMaterialPopover;
-    frost.blendingMode = NSVisualEffectBlendingModeBehindWindow;
-    frost.state = NSVisualEffectStateActive;
-    frost.wantsLayer = YES;
-    frost.layer.cornerRadius = radius;
-    frost.layer.masksToBounds = YES;
-    [frost addSubview:body];
-    return frost;
+NSGlassEffectView *tl_on_glass(NSView *body, CGFloat radius) {
+    NSGlassEffectView *glass = [[NSGlassEffectView alloc] initWithFrame:body.frame];
+    glass.cornerRadius = radius;
+    glass.contentView = body;
+    return glass;
 }
 
 static void refresh(void) {

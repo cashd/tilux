@@ -7,7 +7,7 @@ AeroSpace config file and aims to make a workspace switch one visible step.
 
 ## Start
 
-Needs an Apple silicon Mac, the Xcode Command Line Tools and Blood 0.0.23.
+Needs an Apple silicon Mac with macOS 26 or later, the Xcode Command Line Tools and Blood 0.0.23.
 
 ```sh
 scripts/bundle.sh --install
@@ -73,6 +73,8 @@ Tilux parks windows as well, and changes what happens around it:
   `blood test core` runs anywhere.
 - `app/main.blood` is the event loop. `app/native/tilux.m` talks to macOS, `app/native/panel.m` draws the
   menu bar panel, and `app/native/settings.m` the settings window.
+- `app/icon/Tilux.icon` is the app icon and opens in Icon Composer. After a change, run `scripts/icon.sh` on a Mac with
+  Xcode 26.0 and commit what it compiles. Building Tilux only copies that file.
 - `scripts/smoke.sh` drives real windows on a throwaway Mac. CI runs it.
 
 ## Contributing
