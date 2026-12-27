@@ -1,0 +1,15 @@
+# Used by scripts/check.sh with the clang-format of the Xcode Command Line Tools.
+BasedOnStyle: LLVM
+IndentWidth: 4
+ColumnLimit: 160
+AlignAfterOpenBracket: DontAlign
+AllowShortBlocksOnASingleLine: Always
+AllowShortCaseLabelsOnASingleLine: true
+AllowShortIfStatementsOnASingleLine: AllIfsAndElse
+AllowShortLoopsOnASingleLine: true
+BreakStringLiterals: false
+ObjCBlockIndentWidth: 4
+ObjCBreakBeforeNestedBlockParam: false
+ReflowComments: false
+SortIncludes: Never
+SpacesInContainerLiterals: false

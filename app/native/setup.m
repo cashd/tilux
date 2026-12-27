@@ -55,8 +55,8 @@ static BOOL option_types(void) {
         UInt32 dead = 0;
         UniChar out[4];
         UniCharCount count = 0;
-        OSStatus status = UCKeyTranslate(layout.bytes, taken[i], kUCKeyActionDown, optionKey >> 8, LMGetKbdType(),
-                                         kUCKeyTranslateNoDeadKeysMask, &dead, 4, &count, out);
+        OSStatus status =
+            UCKeyTranslate(layout.bytes, taken[i], kUCKeyActionDown, optionKey >> 8, LMGetKbdType(), kUCKeyTranslateNoDeadKeysMask, &dead, 4, &count, out);
         if (status == noErr && count == 1 && out[0] > 0x20 && out[0] < 0x7f) types = YES;
     }
     CFRelease(source);
@@ -86,9 +86,15 @@ static CGFloat cap_width(NSString *cap) {
         x += NSWidth(r) + 5;
     }
 }
-- (BOOL)isAccessibilityElement { return YES; }
-- (NSAccessibilityRole)accessibilityRole { return NSAccessibilityStaticTextRole; }
-- (id)accessibilityValue { return [self.caps componentsJoinedByString:@" "]; }
+- (BOOL)isAccessibilityElement {
+    return YES;
+}
+- (NSAccessibilityRole)accessibilityRole {
+    return NSAccessibilityStaticTextRole;
+}
+- (id)accessibilityValue {
+    return [self.caps componentsJoinedByString:@" "];
+}
 @end
 
 static TlCaps *caps_view(NSArray<NSString *> *caps) {
@@ -103,17 +109,25 @@ static TlCaps *caps_view(NSArray<NSString *> *caps) {
 @interface TlAppIcon : NSImageView <NSDraggingSource>
 @end
 @implementation TlAppIcon
-- (BOOL)acceptsFirstMouse:(NSEvent *)event { (void)event; return YES; }
-- (BOOL)mouseDownCanMoveWindow { return adds_with_button(); }
+- (BOOL)acceptsFirstMouse:(NSEvent *)event {
+    (void)event;
+    return YES;
+}
+- (BOOL)mouseDownCanMoveWindow {
+    return adds_with_button();
+}
 - (void)mouseDragged:(NSEvent *)event {
     if (adds_with_button()) return;
     NSDraggingItem *item = [[NSDraggingItem alloc] initWithPasteboardWriter:NSBundle.mainBundle.bundleURL];
     [item setDraggingFrame:self.bounds contents:self.image];
     [self beginDraggingSessionWithItems:@[item] event:event source:self];
 }
-- (void)mouseDown:(NSEvent *)event { if (adds_with_button()) [super mouseDown:event]; }
+- (void)mouseDown:(NSEvent *)event {
+    if (adds_with_button()) [super mouseDown:event];
+}
 - (NSDragOperation)draggingSession:(NSDraggingSession *)session sourceOperationMaskForDraggingContext:(NSDraggingContext)context {
-    (void)session; (void)context;
+    (void)session;
+    (void)context;
     return NSDragOperationCopy | NSDragOperationLink | NSDragOperationGeneric;
 }
 @end
@@ -158,7 +172,10 @@ static NSButton *button(NSString *name, dispatch_block_t run) {
     NSButton *b = [NSButton buttonWithTitle:name target:nil action:nil];
     b.controlSize = NSControlSizeLarge;
     [b sizeToFit];
-    return on(b, ^(id sender) { (void)sender; run(); });
+    return on(b, ^(id sender) {
+        (void)sender;
+        run();
+    });
 }
 
 /// The one thing to do on a page, always at the same height.
@@ -174,17 +191,19 @@ static void main_button(NSString *name, BOOL enabled, dispatch_block_t run) {
 static void complain(NSString *why) {
     warning.stringValue = why;
     warning.toolTip = why;
-    NSAccessibilityPostNotificationWithUserInfo(window, NSAccessibilityAnnouncementRequestedNotification,
-        @{NSAccessibilityAnnouncementKey : why, NSAccessibilityPriorityKey : @(NSAccessibilityPriorityHigh)});
+    NSAccessibilityPostNotificationWithUserInfo(
+        window, NSAccessibilityAnnouncementRequestedNotification,
+        @{NSAccessibilityAnnouncementKey: why,
+            NSAccessibilityPriorityKey: @(NSAccessibilityPriorityHigh)});
 }
 
 // ---- Access
 
 static void show_details(NSView *from) {
-    NSString *string = [NSString stringWithFormat:
-        @"macOS has one permission for moving other apps’ windows, and it allows far more than Tilux uses.\n\n"
-        @"Tilux reads the titles, positions and sizes of windows, and moves them. It does not read what is inside windows or what you "
-        @"type in other apps, and it has no code that goes online.\n\n%@You can take access back in System Settings at any time.",
+    NSString *string = [NSString
+        stringWithFormat:@"macOS has one permission for moving other apps’ windows, and it allows far more than Tilux uses.\n\n"
+                         @"Tilux reads the titles, positions and sizes of windows, and moves them. It does not read what is inside windows or what you "
+                         @"type in other apps, and it has no code that goes online.\n\n%@You can take access back in System Settings at any time.",
         adds_with_button() ? @"If you click Choose Apps instead of Override System Protections, Tilux arranges only the apps you pick.\n\n" : @""];
     NSTextField *field = text(string, 12, NSFontWeightRegular, TextBase);
     field.maximumNumberOfLines = 0;
@@ -215,8 +234,8 @@ static void open_pane(void) {
 static void page_access(void) {
     icon_and_title(@"Let Tilux move your windows");
     if (!asked) {
-        words(@"macOS will warn about everything this could allow. Tilux only reads window titles and positions, and moves windows.",
-              13, NSFontWeightRegular, TextMuted, 8);
+        words(@"macOS will warn about everything this could allow. Tilux only reads window titles and positions, and moves windows.", 13, NSFontWeightRegular,
+            TextMuted, 8);
     } else if (adds_with_button()) {
         words(@"Click + and pick Tilux.\nThen choose Override System Protections.", 15, NSFontWeightMedium, TextBase, 10);
     } else {
@@ -256,10 +275,11 @@ static void reopen(void) {
     NSWorkspaceOpenConfiguration *open = [NSWorkspaceOpenConfiguration configuration];
     open.createsNewApplicationInstance = YES;
     open.arguments = @[@"--setup", @"reopened"];
-    [NSWorkspace.sharedWorkspace openApplicationAtURL:NSBundle.mainBundle.bundleURL configuration:open completionHandler:^(NSRunningApplication *app, NSError *error) {
-        (void)app;
-        if (!error) dispatch_async(dispatch_get_main_queue(), ^{ tell(@"closed"); });
-    }];
+    [NSWorkspace.sharedWorkspace openApplicationAtURL:NSBundle.mainBundle.bundleURL configuration:open
+                                    completionHandler:^(NSRunningApplication *app, NSError *error) {
+                                        (void)app;
+                                        if (!error) dispatch_async(dispatch_get_main_queue(), ^{ tell(@"closed"); });
+                                    }];
 }
 
 static void check_access(void) {
@@ -283,7 +303,10 @@ static void check_access(void) {
 
 static void watch_access(BOOL watch) {
     [access_timer invalidate];
-    access_timer = watch ? [NSTimer scheduledTimerWithTimeInterval:1.5 repeats:YES block:^(NSTimer *timer) { (void)timer; check_access(); }] : nil;
+    access_timer = watch ? [NSTimer scheduledTimerWithTimeInterval:1.5 repeats:YES block:^(NSTimer *timer) {
+        (void)timer;
+        check_access();
+    }] : nil;
 }
 
 // ---- Start, and a first switch
@@ -295,7 +318,9 @@ static void start(void) {
     build();
     tell(found ? @"start" : [@"start\t" stringByAppendingString:new_modifier()]);
     // The windows need a moment to report themselves. After that Blood knows where the person is.
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ if (starting) tell(@"open"); });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        if (starting) tell(@"open");
+    });
 }
 
 static void quit_aerospace(void) {
@@ -324,11 +349,14 @@ static void page_start(void) {
         BOOL rival = tl_aerospace_running();
         if (found) {
             NSString *line = @"Your shortcuts stay as they are.\nYour windows will move side by side.";
-            if (skipped) line = [line stringByAppendingFormat:@"\n%d %@ skipped. Settings > General lists them.", skipped, skipped == 1 ? @"setting is" : @"settings are"];
+            if (skipped)
+                line =
+                    [line stringByAppendingFormat:@"\n%d %@ skipped. Settings > General lists them.", skipped, skipped == 1 ? @"setting is" : @"settings are"];
             words(line, 13, NSFontWeightRegular, TextMuted, 8);
         } else {
             words(broken.length ? @"Your AeroSpace file has a mistake, so Tilux starts with its own shortcuts. Your windows will move side by side."
-                                : @"Your windows will move side by side.\nThese keys switch workspaces:", 13, NSFontWeightRegular, TextMuted, 8);
+                                : @"Your windows will move side by side.\nThese keys switch workspaces:",
+                13, NSFontWeightRegular, TextMuted, 8);
             uint32_t mods = [new_modifier() isEqual:@"alt"] ? ModAlt : ModCtrl | ModAlt;
             add(caps_view([caps_of(mods, @"") arrayByAddingObjectsFromArray:@[@"1", @"–", @"9"]]), 14);
         }
@@ -338,10 +366,13 @@ static void page_start(void) {
     if (done < steps.count) {
         NSArray<NSString *> *s = steps[done];
         icon_and_title(done ? @"Now come back" : @"Try a switch");
-        words([NSString stringWithFormat:done ? @"Your windows are on workspace %@. Press" : @"To go to workspace %@, press", s[1]],
-              13, NSFontWeightRegular, TextMuted, 8);
+        words([NSString stringWithFormat:done ? @"Your windows are on workspace %@. Press" : @"To go to workspace %@, press", s[1]], 13, NSFontWeightRegular,
+            TextMuted, 8);
         add(caps_view(caps_of((uint32_t)s[2].intValue, s[3])), 14);
-        main_button(@"Skip", YES, ^{ done = steps.count; build(); });
+        main_button(@"Skip", YES, ^{
+            done = steps.count;
+            build();
+        });
         return;
     }
     icon_and_title(@"You’re all set");

@@ -38,7 +38,9 @@ static struct {
 @interface TlBorderPanel : NSPanel
 @end
 @implementation TlBorderPanel
-- (BOOL)_hasActiveAppearance { return YES; }
+- (BOOL)_hasActiveAppearance {
+    return YES;
+}
 @end
 
 static NSPanel *panel;
@@ -130,7 +132,7 @@ static void load_private_calls(void) {
 static CGFloat corner_radius(uint32_t id) {
     if (!sky.query || !sky.windows || !sky.advance || !sky.radii) return UsualRadius;
     CGFloat radius = -1;
-    CFTypeRef result = sky.query(sky.cid, (__bridge CFArrayRef)@[@(id)], 1);
+    CFTypeRef result = sky.query(sky.cid, (__bridge CFArrayRef) @[@(id)], 1);
     CFTypeRef list = result ? sky.windows(result) : NULL;
     if (list && sky.advance(list)) {
         // Both hand over the array, whatever their names say.
@@ -147,8 +149,8 @@ static CGFloat corner_radius(uint32_t id) {
 /// cubic approximation of that curve. Drawn `backwards` inside another outline, it cuts a hole.
 static void add_outline(CGMutablePathRef path, CGRect r, CGFloat radius, BOOL backwards) {
     static const CGFloat Reach = 1.528665;
-    CGPoint corners[] = {{CGRectGetMinX(r), CGRectGetMinY(r)}, {CGRectGetMaxX(r), CGRectGetMinY(r)},
-                         {CGRectGetMaxX(r), CGRectGetMaxY(r)}, {CGRectGetMinX(r), CGRectGetMaxY(r)}};
+    CGPoint corners[] = {
+        {CGRectGetMinX(r), CGRectGetMinY(r)}, {CGRectGetMaxX(r), CGRectGetMinY(r)}, {CGRectGetMaxX(r), CGRectGetMaxY(r)}, {CGRectGetMinX(r), CGRectGetMaxY(r)}};
     radius = MIN(radius, MIN(r.size.width, r.size.height) / 2 / Reach);
     for (int n = 0; n < 4; n++) {
         int i = backwards ? 3 - n : n, next = backwards ? 3 : 1;
@@ -168,9 +170,7 @@ static void add_outline(CGMutablePathRef path, CGRect r, CGFloat radius, BOOL ba
 }
 
 /// Whether this Mac can cut glass to a ring. AppKit offers only a corner radius in public.
-static BOOL can_do_glass(void) {
-    return [NSGlassEffectView instancesRespondToSelector:NSSelectorFromString(@"_setPath:")];
-}
+static BOOL can_do_glass(void) { return [NSGlassEffectView instancesRespondToSelector:NSSelectorFromString(@"_setPath:")]; }
 
 /// Lays a ring of glass around the window. `at` is its outside, `radius` the window's own.
 static void fit_glass(NSRect at, CGFloat radius, CGFloat overlap, NSColor *color) {
@@ -198,7 +198,8 @@ static void fit_glass(NSRect at, CGFloat radius, CGFloat overlap, NSColor *color
 
 static void make_panel(void) {
     panel = [[TlBorderPanel alloc] initWithContentRect:NSMakeRect(0, 0, 100, 100) styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
-                                         backing:NSBackingStoreBuffered defer:NO];
+                                               backing:NSBackingStoreBuffered
+                                                 defer:NO];
     panel.opaque = NO;
     panel.backgroundColor = NSColor.clearColor;
     panel.hasShadow = NO;
@@ -217,19 +218,25 @@ static void make_panel(void) {
     [view.layer addSublayer:ring];
     panel.contentView = view;
     load_private_calls();
-    [NSWorkspace.sharedWorkspace.notificationCenter addObserverForName:NSWorkspaceActiveSpaceDidChangeNotification object:nil
-        queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) { (void)note; tl_border_update(NULL); }];
-    [NSNotificationCenter.defaultCenter addObserverForName:NSSystemColorsDidChangeNotification object:nil
-        queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) { (void)note; tl_border_update(NULL); }];
+    [NSWorkspace.sharedWorkspace.notificationCenter addObserverForName:NSWorkspaceActiveSpaceDidChangeNotification object:nil queue:NSOperationQueue.mainQueue
+                                                            usingBlock:^(NSNotification *note) {
+                                                                (void)note;
+                                                                tl_border_update(NULL);
+                                                            }];
+    [NSNotificationCenter.defaultCenter addObserverForName:NSSystemColorsDidChangeNotification object:nil queue:NSOperationQueue.mainQueue
+                                                usingBlock:^(NSNotification *note) {
+                                                    (void)note;
+                                                    tl_border_update(NULL);
+                                                }];
     // Mission Control shows windows in other places and hides the panel. No window reports when it
     // ends, but the panel comes back into view.
-    [NSNotificationCenter.defaultCenter addObserverForName:NSWindowDidChangeOcclusionStateNotification object:panel
-        queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
-        (void)note;
-        if (!panel.visible) return;
-        tl_border_update(NULL);
-        check_later();
-    }];
+    [NSNotificationCenter.defaultCenter addObserverForName:NSWindowDidChangeOcclusionStateNotification object:panel queue:NSOperationQueue.mainQueue
+                                                usingBlock:^(NSNotification *note) {
+                                                    (void)note;
+                                                    if (!panel.visible) return;
+                                                    tl_border_update(NULL);
+                                                    check_later();
+                                                }];
 }
 
 /// Chooses the window that gets the border, or none with 0. `color` is 0xRRGGBBAA, and 0 is the
@@ -261,15 +268,16 @@ void tl_border_update(const CGRect *expected) {
     if (expected) r = *expected;
     around = r;
     // AppKit counts up from the bottom of the main display.
-    NSRect outer = NSInsetRect(NSMakeRect(r.origin.x, NSMaxY(NSScreen.screens.firstObject.frame) - CGRectGetMaxY(r), r.size.width, r.size.height),
-                               -want.width, -want.width);
+    NSRect outer = NSInsetRect(
+        NSMakeRect(r.origin.x, NSMaxY(NSScreen.screens.firstObject.frame) - CGRectGetMaxY(r), r.size.width, r.size.height), -want.width, -want.width);
     // A panel sits on whole points, and the ring takes up the rest.
     BOOL solid = want.style == Solid;
     // Glass has a soft outline that reaches a little further out.
     NSRect frame = NSIntegralRect(solid ? outer : NSInsetRect(outer, -1, -1));
     CGFloat radius = corner_radius(want.id);
     NSColor *color = want.color ? [NSColor colorWithSRGBRed:(want.color >> 24) / 255.0 green:(want.color >> 16 & 255) / 255.0
-                                                       blue:(want.color >> 8 & 255) / 255.0 alpha:(want.color & 255) / 255.0]
+                                                       blue:(want.color >> 8 & 255) / 255.0
+                                                      alpha:(want.color & 255) / 255.0]
                                 : NSColor.controlAccentColor;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];

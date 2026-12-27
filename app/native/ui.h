@@ -34,7 +34,7 @@ static inline NSColor *tone(uint32_t light, uint32_t dark) {
 #define Danger tone(0xb82d35ff, 0xf17471ff)
 
 static inline NSDictionary *style(CGFloat size, NSFontWeight weight, NSColor *color) {
-    return @{NSFontAttributeName : [NSFont systemFontOfSize:size weight:weight], NSForegroundColorAttributeName : color};
+    return @{NSFontAttributeName: [NSFont systemFontOfSize:size weight:weight], NSForegroundColorAttributeName: color};
 }
 
 static inline NSTextField *text(NSString *string, CGFloat size, NSFontWeight weight, NSColor *color) {
