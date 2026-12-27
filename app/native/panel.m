@@ -97,7 +97,7 @@ static TlRow *action_row(NSString *title, NSString *symbol, uint32_t kind) {
         icon.contentTintColor = NSColor.labelColor;
         [icon setFrameSize:icon.fittingSize];
         put(icon, row, x);
-        x += NSWidth(icon.frame) + 6;
+        x += NSWidth(icon.frame) + 4;
     }
     NSTextField *text = label(title, 13, NSFontWeightRegular, NSColor.labelColor);
     put(text, row, x - TextMargin);
@@ -155,7 +155,7 @@ static NSView *build_rows(void) {
     CGFloat y = Inset;
     TlRow *settings = action_row(@"Settings", @"gearshape", EvSettings), *quit = action_row(@"Quit", nil, EvQuit);
     settings.frameOrigin = NSMakePoint(Inset, y);
-    quit.frameOrigin = NSMakePoint(Width - Inset - NSWidth(quit.frame), y);
+    quit.frameOrigin = NSMakePoint(NSMaxX(settings.frame) + 2, y);
     [body addSubview:settings];
     [body addSubview:quit];
     y += RowHeight + 6;
