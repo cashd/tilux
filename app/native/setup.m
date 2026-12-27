@@ -323,16 +323,16 @@ static void page_start(void) {
         icon_and_title(starting ? @"Starting" : @"Ready");
         BOOL rival = tl_aerospace_running();
         if (found) {
-            NSString *line = @"Your shortcuts are ready to use. Your windows will move side by side.";
+            NSString *line = @"Your shortcuts stay as they are.\nYour windows will move side by side.";
             if (skipped) line = [line stringByAppendingFormat:@"\n%d %@ skipped. Settings > General lists them.", skipped, skipped == 1 ? @"setting is" : @"settings are"];
             words(line, 13, NSFontWeightRegular, TextMuted, 8);
         } else {
             words(broken.length ? @"Your AeroSpace file has a mistake, so Tilux starts with its own shortcuts. Your windows will move side by side."
-                                : @"Your windows will move side by side. This goes to another workspace:", 13, NSFontWeightRegular, TextMuted, 8);
+                                : @"Your windows will move side by side.\nThese keys switch workspaces:", 13, NSFontWeightRegular, TextMuted, 8);
             uint32_t mods = [new_modifier() isEqual:@"alt"] ? ModAlt : ModCtrl | ModAlt;
             add(caps_view([caps_of(mods, @"") arrayByAddingObjectsFromArray:@[@"1", @"–", @"9"]]), 14);
         }
-        main_button(rival ? @"Quit AeroSpace and Start" : @"Start Tilux", !starting, ^{ rival ? quit_aerospace() : start(); });
+        main_button(starting ? @"Starting" : rival ? @"Quit AeroSpace and Start" : @"Start Tilux", !starting, ^{ rival ? quit_aerospace() : start(); });
         return;
     }
     if (done < steps.count) {
