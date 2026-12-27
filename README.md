@@ -11,13 +11,19 @@ Needs an Apple silicon Mac, the Xcode Command Line Tools and Blood 0.0.23.
 
 ```sh
 scripts/bundle.sh --install
-~/Applications/Tilux.app/Contents/MacOS/tilux --check   # lists settings it would skip
-osascript -e 'quit app "AeroSpace"'
 open ~/Applications/Tilux.app
 ```
 
-Tilux needs access to move other apps' windows. On macOS 27.3 and later, add it under Privacy & Security >
-System & App Protection Override. Before that the same setting is called Accessibility.
+The first start opens a guided setup. It offers to keep your AeroSpace shortcuts or writes a small set of new ones,
+shows how to give Tilux access, and ends with a first workspace switch. No window moves before you click Start Tilux.
+Setup also opens when Tilux has lost its access or AeroSpace is still running. `tilux --setup` and
+Settings > General open it again.
+
+Tilux needs access to move other apps' windows. On macOS 27.3 and later that is Privacy & Security >
+System & App Protection Override, on macOS 27.0 to 27.2 Device Control and Data Access, and before that Accessibility.
+If you allow only some apps there, Tilux arranges only those.
+
+`tilux --check` lists the settings in your config file that Tilux would skip.
 
 Tilux reads `~/.config/tilux/tilux.toml`, or `~/.aerospace.toml` when that does not exist. The menu bar shows
 the focused workspace. Click it for a Liquid Glass panel with every workspace in use. Quitting from there puts hidden windows back on screen.
@@ -72,7 +78,7 @@ Tilux parks windows as well, and changes what happens around it:
 - `core/` decides everything: tree, layout, workspaces, commands, config. It has no access to the system, so
   `blood test core` runs anywhere.
 - `app/main.blood` is the event loop. `app/native/tilux.m` talks to macOS, `app/native/panel.m` draws the
-  menu bar panel, and `app/native/settings.m` the settings window.
+  menu bar panel, `app/native/settings.m` the settings window, and `app/native/setup.m` the guided setup.
 - `app/icon/Tilux.icon` is the app icon and opens in Icon Composer. After a change, run `scripts/icon.sh` on a Mac with
   Xcode 26.0 and commit what it compiles. Building Tilux only copies those files.
 - `scripts/smoke.sh` drives real windows on a throwaway Mac. CI runs it.

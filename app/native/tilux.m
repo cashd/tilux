@@ -7,9 +7,7 @@
 #include "tilux.h"
 #import <ApplicationServices/ApplicationServices.h>
 #import <Carbon/Carbon.h>
-#include <crt_externs.h>
 #include <dlfcn.h>
-#include <mach-o/dyld.h>
 #include <signal.h>
 #include <spawn.h>
 #include <sys/stat.h>
@@ -397,26 +395,19 @@ static OSStatus on_hotkey(EventHandlerCallRef next, EventRef event, void *contex
     return noErr;
 }
 
-static const char *waiting = "TILUX_WAITING";
-
-uint8_t tl_trusted(uint8_t prompt) {
-    if (getenv(waiting)) prompt = 0;
-    NSDictionary *options = @{(__bridge id)kAXTrustedCheckOptionPrompt : @(prompt != 0)};
-    return AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)options);
+/// Since macOS 27.3 people can allow single apps, and the plain question then answers yes as well.
+/// Older versions do not have these two names, so they are looked up at run time.
+uint8_t tl_access(uint8_t ask) {
+    NSDictionary *options = @{(__bridge id)kAXTrustedCheckOptionPrompt : @(ask != 0)};
+    if (!AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)options)) return 0;
+    CFStringRef *target = dlsym(RTLD_DEFAULT, "kAXTrustedCheckOptionTargetBundleIdentifier");
+    CFStringRef *all = dlsym(RTLD_DEFAULT, "kAXTrustedCheckTargetAllApplications");
+    if (!target || !all) return 2;
+    NSDictionary *every = @{(__bridge id)*target : (__bridge id)*all};
+    return AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)every) ? 2 : 1;
 }
 
-/// Returns once access is granted. A process that started without access can keep getting the old
-/// answer, so this starts the program afresh in the same process until the answer is yes.
-void tl_wait_for_trust(void) {
-    char path[PATH_MAX];
-    uint32_t size = sizeof path;
-    sleep(2);
-    if (_NSGetExecutablePath(path, &size) == 0) {
-        setenv(waiting, "1", 1);
-        execv(path, *_NSGetArgv());
-    }
-    while (!AXIsProcessTrusted()) sleep(2);
-}
+BOOL tl_running(void) { return status != nil; }
 
 static BOOL chain_is_mine(NSString *path) {
     char real[PATH_MAX];
@@ -455,8 +446,7 @@ void tl_sleep_ms(uint32_t ms) { usleep(ms * 1000); }
 
 uint64_t tl_now_ms(void) { return clock_gettime_nsec_np(CLOCK_UPTIME_RAW) / NSEC_PER_MSEC; }
 
-/// Without `manage` this only prepares the event queue, and leaves windows, keys and the menu bar alone.
-void tl_start(uint8_t manage) {
+static void prepare(void) {
     apps = [NSMutableDictionary new];
     windows = [NSMutableDictionary new];
     pending = [NSMutableArray new];
@@ -467,6 +457,12 @@ void tl_start(uint8_t manage) {
     [NSApplication sharedApplication];
     [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
     [NSApp finishLaunching];
+}
+
+/// Without `manage` this only prepares the event queue, and leaves windows, keys and the menu bar alone.
+/// Guided setup calls it that way first, and once more to begin.
+void tl_start(uint8_t manage) {
+    if (!pending) prepare();
     if (!manage) return;
 
     static TlStatusTarget *target;

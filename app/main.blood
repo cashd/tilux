@@ -5,6 +5,7 @@ Tilux, a tiling window manager for macOS.
 
   tilux                 start
   tilux --timing        start, and print how long each change takes
+  tilux --setup         start with guided setup, which also opens by itself when something is missing
   tilux --settings      open only the settings window, without managing any windows
   tilux --check [FILE]  read the config, list what it would skip, and exit
 
@@ -22,6 +23,8 @@ priv fn start() -> u8 needs { Mac, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
         say(HELP)
         return 0
     }
+    // Setup asks this in a new process, because one that started without access can keep the old answer.
+    if first == "--access" { return Mac.access(0) }
     let home = std.sys.Env.var("HOME") ?? ""
     let own = "$home/.config/tilux/tilux.toml"
     let path = if first == "--check" && args.len() > 1 {
@@ -31,15 +34,18 @@ priv fn start() -> u8 needs { Mac, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
     } else {
         "$home/.aerospace.toml"
     }
-    // The settings window can start from nothing and write the first file.
-    let blank = first == "--settings" && !(std.sys.Fs.exists(path) ?? true)
+    // Setup and the settings window can start from nothing and write the first file.
+    let blank = first != "--check" && !(std.sys.Fs.exists(path) ?? true)
     let config = core.Config.empty()
+    let broken = ""
     if !blank {
         match try load(path) {
             .Ok(c) => config = c,
             .Err(e) => {
                 say("$path: ${e.why}")
-                return 1
+                // Setup can do without an AeroSpace file.
+                if first == "--check" || first == "--settings" || path == own { return 1 }
+                broken = e.why
             },
         }
     }
@@ -51,16 +57,16 @@ priv fn start() -> u8 needs { Mac, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
         settings_only(config, source_of(path, own))
         return 0
     }
-    if Mac.aerospace_running() != 0 {
-        say("AeroSpace is running. Quit it first, because two window managers undo each other's work.")
-        return 1
-    }
-    if Mac.trusted(1) == 0 {
-        say("Waiting for access. Add Tilux in System Settings > Privacy & Security > System & App Protection Override (Accessibility before macOS 27.3).")
-        Mac.wait_for_trust()
+    let s = source_of(path, own)
+    let rival = Mac.aerospace_running() != 0
+    if rival { say("AeroSpace is running. Quit it first, because two window managers undo each other's work.") }
+    if first == "--setup" || blank || !broken.is_empty() || rival || Mac.access(0) == 0 {
+        say("Opening guided setup.")
+        let .Some(ready) = setup(mut s, move config, broken) else { return 0 }
+        config = ready
     }
     let kept = "$home/Library/Application Support/Tilux/workspaces"
-    manage(config, source_of(path, own), kept, first == "--timing")
+    manage(move config, move s, kept, first == "--timing")
     0
 }
 
@@ -132,6 +138,7 @@ priv fn manage(move config: core.Config, move source: Source, kept: str, timing:
                     _ => if change(mut s, op) { fx.push(.ReloadConfig) },
                 }
             },
+            12 => if describe(event, text).title == "open" { show_setup(s, wm) },
             _ => {},
         }
         settle(mut wm, fx, mut s, timing)
@@ -236,6 +243,7 @@ priv fn settle(mut wm: core.Wm, fx: Vec<core.Effect>, mut s: Source, timing: boo
     }
     let label = if wm.mode == "main" { wm.focus.clone() } else { "${wm.focus} [${wm.mode}]" }
     Mac.title(label)
+    Mac.setup_at(wm.focus)
     Mac.workspaces(panel_rows(wm.overview()))
 }
 
