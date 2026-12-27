@@ -144,7 +144,7 @@ static NSView *build_rows(void) {
     NSView *body = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, Width, 100)];
     CGFloat y = Inset;
     CGFloat half = (w - 4) / 2;
-    [body addSubview:action_row(@"Settings…", @"gearshape", EvSettings, NSMakeRect(Inset, y, half, RowHeight))];
+    [body addSubview:action_row(@"Settings", @"gearshape", EvSettings, NSMakeRect(Inset, y, half, RowHeight))];
     [body addSubview:action_row(@"Quit", nil, EvQuit, NSMakeRect(Inset + half + 4, y, half, RowHeight))];
     y += RowHeight + 6;
     NSBox *line = [[NSBox alloc] initWithFrame:NSMakeRect(Inset + 12, y, w - 24, 1)];
