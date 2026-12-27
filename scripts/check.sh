@@ -31,16 +31,18 @@ skip() {
 
 # The same flags as the build, without the ones that only matter for the finished program.
 flags=$(sed -n 's/.*c_flags: \[\(.*\)\].*/\1/p' app/package.blood | tr -d '",')
+oldest=$(sed -n 's/^export MACOSX_DEPLOYMENT_TARGET=//p' scripts/bundle.sh)
+flags="$flags -mmacosx-version-min=${oldest:-26.0}"
 compile_native() {
     for file in app/native/*.m check/*.m; do
         # shellcheck disable=SC2086 # one word per flag
-        clang $flags -mmacosx-version-min=15.0 -Werror -fsyntax-only "$file" || return 1
+        clang $flags -Werror -fsyntax-only "$file" || return 1
     done
 }
 analyze_native() {
     for file in app/native/*.m check/*.m; do
         # shellcheck disable=SC2086 # one word per flag
-        clang $flags -mmacosx-version-min=15.0 --analyze --analyzer-output text -Xclang -analyzer-werror -o /dev/null "$file" || return 1
+        clang $flags --analyze --analyzer-output text -Xclang -analyzer-werror -o /dev/null "$file" || return 1
     done
 }
 lint_scripts() {
