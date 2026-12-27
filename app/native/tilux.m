@@ -664,11 +664,13 @@ static void wait_for_moves(const TlPlace *places, size_t count, BOOL hidden) {
 /// desktop never shows in between. An app that needs longer than the limits catches up on its own.
 /// Pausing the WindowServer (SLSDisableUpdate) is no help: on macOS 27.3 it only holds the windows of
 /// the program that asks.
-uint32_t tl_apply(const TlPlace *places, size_t count, uint8_t change_focus, uint32_t focus) {
+uint32_t tl_apply(const TlPlace *places, size_t count, uint8_t change_focus, uint32_t focus, uint32_t bordered) {
     uint64_t began = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
     size_t arriving = 0;
     for (size_t i = 0; i < count; i++) arriving += !(places[i].flags & PlaceHidden);
     BOOL first = arriving == 0;
+    // Without a window to go to, the border must not stay behind around nothing.
+    if (!bordered) tl_border_show();
 
     TlWindow *target = change_focus ? windows[@(focus)] : nil;
     if (target) set_front(target);
@@ -680,6 +682,12 @@ uint32_t tl_apply(const TlPlace *places, size_t count, uint8_t change_focus, uin
     dispatch_group_wait(group, dispatch_time(DISPATCH_TIME_NOW, 120 * NSEC_PER_MSEC));
     wait_for_moves(places, count, first);
     uint64_t took = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - began;
+
+    // The border joins its window as soon as that has arrived, before the old windows leave.
+    CGRect expected = CGRectNull;
+    for (size_t i = 0; i < count; i++)
+        if (places[i].id == bordered) expected = CGRectMake(places[i].x, places[i].y, places[i].w, places[i].h);
+    if (bordered) tl_border_update(CGRectIsNull(expected) ? NULL : &expected);
 
     if (arriving > 0 && arriving < count) {
         dispatch_group_t leaving = dispatch_group_create();
