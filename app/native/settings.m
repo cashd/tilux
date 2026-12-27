@@ -1263,12 +1263,10 @@ void tl_settings_open(void) {
         scroll.contentView.postsBoundsChangedNotifications = YES;
         [NSNotificationCenter.defaultCenter addObserverForName:NSViewBoundsDidChangeNotification object:scroll.contentView queue:nil
             usingBlock:^(NSNotification *change) { (void)change; edge.hidden = NSMinY(scroll.contentView.bounds) < 1; }];
-        NSView *glass = tl_on_glass(root, 0);
+        NSGlassEffectView *glass = tl_on_glass(root, 0);
         glass.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-        if (@available(macOS 26.0, *)) {
-            // Keeps the sidebar readable over a colourful window.
-            if ([glass isKindOfClass:NSGlassEffectView.class]) ((NSGlassEffectView *)glass).tintColor = tone(0xfafafa99, 0x08080899);
-        }
+        // Keeps the sidebar readable over a colourful window.
+        glass.tintColor = tone(0xfafafa99, 0x08080899);
         NSView *content = [[NSView alloc] initWithFrame:root.frame];
         [content addSubview:glass];
         made.contentView = content;

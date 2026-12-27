@@ -21,5 +21,5 @@ void tl_border_show(void);
 /// Moves the border to its window. `expected` may be NULL, see `border.m`.
 void tl_border_update(const CGRect *expected);
 
-/// The body on Liquid Glass, or on the older frosted material before macOS 26.
-NSView *tl_on_glass(NSView *body, CGFloat radius);
+/// The body on Liquid Glass.
+NSGlassEffectView *tl_on_glass(NSView *body, CGFloat radius);
