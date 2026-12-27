@@ -44,7 +44,7 @@ static struct {
 static NSPanel *panel;
 static CALayer *ring;
 /// NULL until a glass style is used, and on a Mac that can't do it.
-static NSView *glass;
+static NSGlassEffectView *glass;
 /// The size, radius and width that the glass was last cut to.
 static CGRect cut;
 /// The frame of the window that the border was last drawn for, in WindowServer coordinates.
@@ -169,35 +169,31 @@ static void add_outline(CGMutablePathRef path, CGRect r, CGFloat radius, BOOL ba
 
 /// Whether this Mac can cut glass to a ring. AppKit offers only a corner radius in public.
 static BOOL can_do_glass(void) {
-    if (@available(macOS 26.0, *)) return [NSGlassEffectView instancesRespondToSelector:NSSelectorFromString(@"_setPath:")];
-    return NO;
+    return [NSGlassEffectView instancesRespondToSelector:NSSelectorFromString(@"_setPath:")];
 }
 
 /// Lays a ring of glass around the window. `at` is its outside, `radius` the window's own.
 static void fit_glass(NSRect at, CGFloat radius, CGFloat overlap, NSColor *color) {
-    if (@available(macOS 26.0, *)) {
-        NSGlassEffectView *view = (NSGlassEffectView *)glass;
-        if (!view) {
-            glass = view = [[NSGlassEffectView alloc] initWithFrame:at];
-            [panel.contentView addSubview:view];
-        }
-        // The clear kind bends light the most. The regular kind also casts a shadow, on the window too.
-        // Clear glass can't be seen on white, so even plain glass gets some grey.
-        view.style = NSGlassEffectViewStyleClear;
-        view.tintColor = want.style == TintedGlass ? [color colorWithAlphaComponent:color.alphaComponent * 0.6] : [NSColor colorWithWhite:0.5 alpha:0.6];
-        if (!NSEqualRects(view.frame, at)) view.frame = at;
-        CGRect shape = CGRectMake(radius, want.width, at.size.width, at.size.height);
-        if (CGRectEqualToRect(shape, cut)) return;
-        cut = shape;
-        CGFloat outside = radius > 0 ? radius + want.width : 0;
-        view.cornerRadius = outside;
-        CGMutablePathRef path = CGPathCreateMutable();
-        add_outline(path, view.bounds, outside, NO);
-        add_outline(path, CGRectInset(view.bounds, want.width + overlap, want.width + overlap), MAX(0, radius - overlap), YES);
-        SEL set_path = NSSelectorFromString(@"_setPath:");
-        ((void (*)(id, SEL, CGPathRef))[view methodForSelector:set_path])(view, set_path, path);
-        CGPathRelease(path);
+    if (!glass) {
+        glass = [[NSGlassEffectView alloc] initWithFrame:at];
+        [panel.contentView addSubview:glass];
     }
+    // The clear kind bends light the most. The regular kind also casts a shadow, on the window too.
+    // Clear glass can't be seen on white, so even plain glass gets some grey.
+    glass.style = NSGlassEffectViewStyleClear;
+    glass.tintColor = want.style == TintedGlass ? [color colorWithAlphaComponent:color.alphaComponent * 0.6] : [NSColor colorWithWhite:0.5 alpha:0.6];
+    if (!NSEqualRects(glass.frame, at)) glass.frame = at;
+    CGRect shape = CGRectMake(radius, want.width, at.size.width, at.size.height);
+    if (CGRectEqualToRect(shape, cut)) return;
+    cut = shape;
+    CGFloat outside = radius > 0 ? radius + want.width : 0;
+    glass.cornerRadius = outside;
+    CGMutablePathRef path = CGPathCreateMutable();
+    add_outline(path, glass.bounds, outside, NO);
+    add_outline(path, CGRectInset(glass.bounds, want.width + overlap, want.width + overlap), MAX(0, radius - overlap), YES);
+    SEL set_path = NSSelectorFromString(@"_setPath:");
+    ((void (*)(id, SEL, CGPathRef))[glass methodForSelector:set_path])(glass, set_path, path);
+    CGPathRelease(path);
 }
 
 static void make_panel(void) {

@@ -888,8 +888,7 @@ static void page_layout(void) {
     heading(@"Focused window", nil);
     NSMutableArray *border = [NSMutableArray arrayWithObject:row(@"Show a border", @"Marks the window that gets your typing", toggle(@"border.enabled"))];
     if (model.values[@"border.enabled"].intValue) {
-        if (@available(macOS 26.0, *))
-            [border addObject:row(@"Style", nil, setting_choice(@"border.style", @[@"Solid", @"Glass", @"Tinted glass"], @[@"solid", @"glass", @"tinted-glass"]))];
+        [border addObject:row(@"Style", nil, setting_choice(@"border.style", @[@"Solid", @"Glass", @"Tinted glass"], @[@"solid", @"glass", @"tinted-glass"]))];
         BOOL solid = border_is(@"solid");
         // Thinner glass is only a line.
         [border addObject:row(@"Thickness", nil, slider(model.values[@"border.width"].doubleValue, solid ? 1 : 3, solid ? 8 : 12, ^(NSString *now) {
