@@ -349,7 +349,7 @@ priv fn put_workspaces(mut out: str, c: Config) {
 /// Everything the settings window shows, one item per line with fields between tabs. `taken` are the
 /// keys that another program already owns.
 pub fn settings_model(text: str, c: Config, displays: Vec<Monitor>, taken: Vec<Chord>) -> str {
-    let doc = toml.parse(text) catch { _ => toml.Value.Table([]) }
+    let doc = toml.parse(text) catch { toml.Error { .. } => toml.Value.Table([]) }
     let out = ""
     let main = false
     if doc.get("mode") is .Some(.Table(modes)) {
@@ -419,7 +419,7 @@ priv fn number_of(text: str) -> u64 fails { BadEdit } {
 /// Removes what `chord` does in `mode`, except under the key `keep`.
 priv fn free_chord(text: str, mode: str, chord: Chord, keep: str) -> str fails { BadEdit } {
     let out = text.clone()
-    let doc = toml.parse(text) catch { _ => return out }
+    let doc = toml.parse(text) catch { toml.Error { .. } => return out }
     let .Some(modes) = doc.get("mode") else { return out }
     let .Some(m) = modes.get(mode) else { return out }
     let .Some(.Table(entries)) = m.get("binding") else { return out }
@@ -554,6 +554,7 @@ priv fn add_rule(text: str, app: str) -> str fails { BadEdit } {
 /// between tabs. Fails instead of returning a file that Tilux could not read.
 pub fn edit_config(text: str, op: str) -> str fails { BadEdit } {
     let f = op.split("\t")
+    f.reserve(6)
     while f.len() < 6 { f.push("") }
     let out = match f[0] {
         "bind" => {

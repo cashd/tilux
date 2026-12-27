@@ -22,6 +22,7 @@ priv fn start() -> u8 needs { Mac, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
         say(HELP)
         return 0
     }
+    if first == "--rehearse" { return rehearse() }
     let home = std.sys.Env.var("HOME") ?? ""
     let own = "$home/.config/tilux/tilux.toml"
     let path = if first == "--check" && args.len() > 1 {
@@ -87,13 +88,19 @@ priv fn report_exec(config: core.Config, known: Vec<str>) needs { std.sys.Stdio 
     }
 }
 
-/// Runs until the person quits: wait for an event, update the state, apply what changed.
+/// Runs until the person quits: wait for an event, update the state, apply what changed. Workspaces
+/// are remembered in the file `kept`, or not at all when that is empty.
 priv fn manage(move config: core.Config, move source: Source, kept: str, timing: bool) needs { Mac, std.sys.Fs, std.sys.Stdio } {
     let startup = config.after_startup.clone()
     let wm = core.Wm.new(move config)
     let s = move source
     let session = session_id()
-    let saved = std.sys.Fs.read_text(kept) catch { _ => "" }
+    let saved = if std.sys.Fs.exists(kept) ?? false {
+        std.sys.Fs.read_text(kept) catch { std.sys.IoError { .. } | std.Malformed => {
+            say("$kept: cannot be read, so windows start where they are")
+            ""
+        } }
+    } else { "" }
     wm.recall(saved, session)
     Mac.start(1)
     wm.set_monitors(monitors())
@@ -136,7 +143,7 @@ priv fn manage(move config: core.Config, move source: Source, kept: str, timing:
         }
         settle(mut wm, fx, mut s, timing)
         let state = wm.remember(session)
-        if state != saved {
+        if state != saved && !kept.is_empty() {
             if (try save(kept, state)).is_err() { say("$kept: cannot be written") }
             saved = state
         }

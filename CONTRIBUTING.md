@@ -5,14 +5,25 @@ Open an issue before a large change, so nobody builds something that will not be
 ## Set up
 
 You need Blood 0.0.23. The core builds and tests on Linux and macOS. The app needs an Apple silicon Mac with the
-Xcode Command Line Tools.
+Xcode Command Line Tools and [ShellCheck](https://www.shellcheck.net) (`brew install shellcheck`).
 
 ```sh
-blood pkg fetch
-blood check
-blood test core
-scripts/bundle.sh   # macOS only, builds build/Tilux.app
+scripts/check.sh
 ```
+
+This runs every check that leaves the screen alone: types, lints, logic tests, shell scripts, and on a Mac also compiler
+warnings, Clang's analyzer and the build of `build/Tilux.app`. A warning counts as a failure. `blood-lint.json` turns
+off two lints about the style of parameters, and the other lints apply everywhere.
+
+## Speed and flash check
+
+```sh
+scripts/check-switching.sh --take-over-screen
+```
+
+This covers your main display with test windows for about 20 seconds and switches between two workspaces 24 times. It
+fails when switches get slower than the limits at its top, when the desktop shows through in between, or when a window
+does not come back to its place. The Tilux you use is paused meanwhile. Your own windows and settings are not touched.
 
 ## Where things go
 
@@ -22,8 +33,8 @@ scripts/bundle.sh   # macOS only, builds build/Tilux.app
 
 ## Before you open a pull request
 
-- `blood check` and `blood test core` pass.
-- A change to how windows move was tried on a real Mac. Say which macOS version and which displays you used.
+- `scripts/check.sh` passes on a Mac.
+- After a change to how windows move, `scripts/check-switching.sh` passes too, and you tried it with real apps. Say which macOS version and which displays you used.
 - Logs, screenshots and config files hold no private window titles or paths.
 
 Do not run `scripts/smoke.sh` on your own Mac. It takes over every open window.

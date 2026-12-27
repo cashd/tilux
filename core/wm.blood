@@ -243,8 +243,8 @@ priv fn Wm.untile(mut wm: Wm, id: u32) {
 }
 
 priv fn Wm.tidy(mut wm: Wm) {
-    for i in 0..wm.workspaces.len() {
-        wm.workspaces[i].root = wm.forest.normalize(wm.workspaces[i].root, wm.config.flatten, wm.config.alternate)
+    for w in mut wm.workspaces {
+        w.root = wm.forest.normalize(w.root, wm.config.flatten, wm.config.alternate)
     }
 }
 

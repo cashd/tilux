@@ -35,7 +35,7 @@ pub fn Wm.recall(mut wm: Wm, text: str, session: str) {
         if f.len() == 2 && f[0] == "session" { same = f[1] == session && session != "" }
         if f.len() == 3 && f[0] == "app" && f[2] != "" { wm.homes.insert(f[1].clone(), f[2].clone()) }
         if f.len() == 4 && f[0] == "window" && same && f[2] != "" {
-            let id = std.num.parse_u64(f[1]) catch { _ => continue }
+            let id = std.num.parse_u64(f[1]) catch { std.Malformed | std.Overflow => continue }
             wm.memory.insert(id.to_u32(), (f[2].clone(), f[3] == "1"))
         }
     }

@@ -115,8 +115,12 @@ test "the model lists keys, offers what has none, and marks taken keys" {
 }
 
 test "every key can be written and read back" {
+    let written: u64 = 0
     for code in 0u32..127 {
         let chord = Chord { code, mods: CTRL | ALT | SHIFT | CMD }
-        if chord.text() is .Some(text) { assert parse_chord(text) == .Some(chord) }
+        let .Some(text) = chord.text() else { continue }
+        assert parse_chord(text) == .Some(chord)
+        written += 1
     }
+    assert written == NAMES.len() + REST.len()
 }
