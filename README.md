@@ -67,6 +67,20 @@ Tilux parks windows as well, and changes what happens around it:
 
 `tilux --timing` prints how long it took until the new windows were there.
 
+## Releases
+
+Pushing a version tag publishes a release:
+
+```sh
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+`.github/workflows/release.yml` builds the app, signs it with a Developer ID certificate, has Apple notarize it and
+puts the zip on GitHub Releases. `scripts/app.env` holds the app's name and bundle ID.
+
+`scripts/signing-setup.sh` creates the certificate and saves it with Apple's API key as GitHub secrets. In a public
+repository only version tags can read them. The certificate expires every year, so run the script again then.
+
 ## Code
 
 - `core/` decides everything: tree, layout, workspaces, commands, config. It has no access to the system, so
