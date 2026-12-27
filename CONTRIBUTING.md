@@ -34,7 +34,8 @@ does not come back to its place. The Tilux you use is paused meanwhile. Your own
 ## Before you open a pull request
 
 - `scripts/check.sh` passes on a Mac.
-- After a change to how windows move, `scripts/check-switching.sh` passes too, and you tried it with real apps. Say which macOS version and which displays you used.
+- After a change to how windows move, `scripts/check-switching.sh` passes too, and you tried it with
+  real apps. Say which macOS version and which displays you used.
 - Logs, screenshots and config files hold no private window titles or paths.
 
 Do not run `scripts/smoke.sh` on your own Mac. It takes over every open window.
