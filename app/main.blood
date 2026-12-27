@@ -59,7 +59,8 @@ priv fn start() -> u8 needs { Mac, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
         say("Waiting for access. Add Tilux in System Settings > Privacy & Security > System & App Protection Override (Accessibility before macOS 27.3).")
         Mac.wait_for_trust()
     }
-    manage(config, source_of(path, own), first == "--timing")
+    let kept = "$home/Library/Application Support/Tilux/workspaces"
+    manage(config, source_of(path, own), kept, first == "--timing")
     0
 }
 
@@ -87,10 +88,13 @@ priv fn report_exec(config: core.Config, known: Vec<str>) needs { std.sys.Stdio 
 }
 
 /// Runs until the person quits: wait for an event, update the state, apply what changed.
-priv fn manage(move config: core.Config, move source: Source, timing: bool) needs { Mac, std.sys.Fs, std.sys.Stdio } {
+priv fn manage(move config: core.Config, move source: Source, kept: str, timing: bool) needs { Mac, std.sys.Fs, std.sys.Stdio } {
     let startup = config.after_startup.clone()
     let wm = core.Wm.new(move config)
     let s = move source
+    let session = session_id()
+    let saved = std.sys.Fs.read_text(kept) catch { _ => "" }
+    wm.recall(saved, session)
     Mac.start(1)
     wm.set_monitors(monitors())
     bind_keys(wm, mut s)
@@ -105,8 +109,11 @@ priv fn manage(move config: core.Config, move source: Source, timing: bool) need
         let rect = core.Rect { x: event.x, y: event.y, w: event.w, h: event.h }
         fx.clear()
         match event.kind {
-            1 => wm.add_window(describe(event, text), event.flags & 2 != 0),
-            2 => wm.remove_window(event.id, mut fx, now),
+            1 => wm.add_window(describe(event, text), event.flags & 2 != 0, now),
+            2 => {
+                wm.remove_window(event.id, mut fx, now)
+                if event.flags & 1 != 0 { wm.forget_window(event.id) }
+            },
             3 => wm.focus_reported(event.id, mut fx, now),
             4 => wm.run(wm.config.bound(wm.mode, core.Chord { code: event.id, mods: event.flags }), mut fx, now),
             5 => wm.set_monitors(monitors()),
@@ -128,12 +135,23 @@ priv fn manage(move config: core.Config, move source: Source, timing: bool) need
             _ => {},
         }
         settle(mut wm, fx, mut s, timing)
+        let state = wm.remember(session)
+        if state != saved {
+            if (try save(kept, state)).is_err() { say("$kept: cannot be written") }
+            saved = state
+        }
         // Events of windows do not change settings, and there are many of them.
         if Mac.settings_visible() != 0 && (event.kind == 5 || event.kind == 9 || event.kind == 11 || reloads(fx)) {
             show_settings(s, wm.config)
         }
     }
     let _ = Mac.apply(raw(wm.release()), 0, 0)
+}
+
+priv fn session_id() -> str needs { Mac } {
+    let out: Vec<u8> = Vec.filled(64, 0)
+    let len = Mac.session(mut out).to_u64()
+    std.text.from_utf8_lossy(out[0..len])
 }
 
 priv fn reloads(fx: Vec<core.Effect>) -> bool {
