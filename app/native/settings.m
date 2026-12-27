@@ -481,7 +481,9 @@ static TlKeys *keys_view(TlBinding *b, NSRect frame) {
     return view;
 }
 
-// ---- Colour of the border
+// ---- Look of the border
+
+static BOOL border_is(NSString *style) { return [model.values[@"border.style"] isEqual:style]; }
 
 static NSColor *border_color(void) {
     NSString *name = model.values[@"border.color"];
@@ -520,7 +522,7 @@ static NSColor *border_color(void) {
         // To scale it would be too thin to see.
         CGFloat width = bordered ? MAX(1.5, model.values[@"border.width"].doubleValue * scale) : 1;
         ring_round(NSInsetRect(tiles[i], bordered ? -width : 0, bordered ? -width : 0), 3 + (bordered ? width : 0),
-                   bordered ? border_color() : Hairline, width);
+                   bordered ? border_is(@"glass") ? tone(0x00000040, 0xffffff80) : border_color() : Hairline, width);
     }
 }
 @end
@@ -886,11 +888,15 @@ static void page_layout(void) {
     heading(@"Focused window", nil);
     NSMutableArray *border = [NSMutableArray arrayWithObject:row(@"Show a border", @"Marks the window that gets your typing", toggle(@"border.enabled"))];
     if (model.values[@"border.enabled"].intValue) {
-        [border addObject:row(@"Thickness", nil, slider(model.values[@"border.width"].doubleValue, 1, 8, ^(NSString *now) {
+        if (@available(macOS 26.0, *))
+            [border addObject:row(@"Style", nil, setting_choice(@"border.style", @[@"Solid", @"Glass", @"Tinted glass"], @[@"solid", @"glass", @"tinted-glass"]))];
+        BOOL solid = border_is(@"solid");
+        // Thinner glass is only a line.
+        [border addObject:row(@"Thickness", nil, slider(model.values[@"border.width"].doubleValue, solid ? 1 : 3, solid ? 8 : 12, ^(NSString *now) {
             model.values[@"border.width"] = now;
             picture.needsDisplay = YES;
         }, ^(NSString *now) { send_change(@[@"set", @"border.width", now]); }))];
-        [border addObject:row(@"Color", nil, color_control())];
+        if (!border_is(@"glass")) [border addObject:row(@"Color", nil, color_control())];
     }
     card(border);
 

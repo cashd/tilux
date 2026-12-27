@@ -1,6 +1,6 @@
 // The border around the focused window. It is one see-through panel of Tilux's own that lies directly
 // above the window and ignores the mouse. Core Animation draws the ring, so there is no bitmap to
-// repaint while a window changes size.
+// repaint while a window changes size. The glass styles put a ring of Liquid Glass in its place.
 //
 // Everything here runs on the main thread. The private WindowServer calls are looked up at run time.
 // Without them the corners get a common radius, and the border catches up after a drag, not during it.
@@ -12,7 +12,12 @@
 /// Notifications of the WindowServer about one window. Each one starts with the window's id.
 enum { WindowClosed = 804, WindowMoved = 806, WindowResized = 807, WindowReordered = 808, WindowShown = 815, WindowHidden = 816 };
 
+/// As in `BorderStyle.code`.
+enum { Solid, Glass, TintedGlass };
+
 static const CGFloat UsualRadius = 16;
+/// Room for the soft shadow that glass casts, which the panel would cut off.
+static const CGFloat GlassRoom = 24;
 
 static struct {
     int cid;
@@ -26,12 +31,24 @@ static struct {
 } sky;
 
 static struct {
-    uint32_t id, color;
+    uint32_t id, color, style;
     double width;
 } want;
 
+/// Glass goes flat and grey in a window that is not active, and the border never is. It asks its
+/// window through this private method.
+@interface TlBorderPanel : NSPanel
+@end
+@implementation TlBorderPanel
+- (BOOL)_hasActiveAppearance { return YES; }
+@end
+
 static NSPanel *panel;
 static CALayer *ring;
+/// NULL until a glass style is used, and on a Mac that can't do it.
+static NSView *glass;
+/// The size, radius and width that the glass was last cut to.
+static CGRect cut;
 /// The frame of the window that the border was last drawn for, in WindowServer coordinates.
 static CGRect around;
 static BOOL check_queued;
@@ -128,8 +145,66 @@ static CGFloat corner_radius(uint32_t id) {
     return radius < 0 ? UsualRadius : radius;
 }
 
+/// Adds a rectangle whose corners are the continuous curve that windows have. The numbers are the usual
+/// cubic approximation of that curve. Drawn `backwards` inside another outline, it cuts a hole.
+static void add_outline(CGMutablePathRef path, CGRect r, CGFloat radius, BOOL backwards) {
+    static const CGFloat Reach = 1.528665;
+    CGPoint corners[] = {{CGRectGetMinX(r), CGRectGetMinY(r)}, {CGRectGetMaxX(r), CGRectGetMinY(r)},
+                         {CGRectGetMaxX(r), CGRectGetMaxY(r)}, {CGRectGetMinX(r), CGRectGetMaxY(r)}};
+    radius = MIN(radius, MIN(r.size.width, r.size.height) / 2 / Reach);
+    for (int n = 0; n < 4; n++) {
+        int i = backwards ? 3 - n : n, next = backwards ? 3 : 1;
+        CGPoint c = corners[i], from = corners[(i + 4 - next) % 4], to = corners[(i + next) % 4];
+        // Along the two edges, away from the corner.
+        CGFloat ux = ((from.x > c.x) - (from.x < c.x)) * radius, uy = ((from.y > c.y) - (from.y < c.y)) * radius;
+        CGFloat vx = ((to.x > c.x) - (to.x < c.x)) * radius, vy = ((to.y > c.y) - (to.y < c.y)) * radius;
+#define AT(a, b) c.x + (a) * ux + (b) * vx, c.y + (a) * uy + (b) * vy
+        if (n == 0) CGPathMoveToPoint(path, NULL, AT(Reach, 0));
+        else CGPathAddLineToPoint(path, NULL, AT(Reach, 0));
+        CGPathAddCurveToPoint(path, NULL, AT(1.088493, 0), AT(0.868407, 0), AT(0.631494, 0.074911));
+        CGPathAddCurveToPoint(path, NULL, AT(0.372824, 0.169060), AT(0.169060, 0.372824), AT(0.074911, 0.631494));
+        CGPathAddCurveToPoint(path, NULL, AT(0, 0.868407), AT(0, 1.088493), AT(0, Reach));
+#undef AT
+    }
+    CGPathCloseSubpath(path);
+}
+
+/// Whether this Mac can cut glass to a ring. AppKit offers only a corner radius in public.
+static BOOL can_do_glass(void) {
+    if (@available(macOS 26.0, *)) return [NSGlassEffectView instancesRespondToSelector:NSSelectorFromString(@"_setPath:")];
+    return NO;
+}
+
+/// Lays a ring of glass around the window. `at` is its outside, `radius` the window's own.
+static void fit_glass(NSRect at, CGFloat radius, CGFloat overlap, NSColor *color) {
+    if (@available(macOS 26.0, *)) {
+        NSGlassEffectView *view = (NSGlassEffectView *)glass;
+        if (!view) {
+            glass = view = [[NSGlassEffectView alloc] initWithFrame:at];
+            [panel.contentView addSubview:view];
+        }
+        // Tinted glass shows on any background, so it can be the clear kind, which bends light the
+        // most. Without a tint, clear glass can't be seen on white.
+        BOOL tinted = want.style == TintedGlass;
+        view.style = tinted ? NSGlassEffectViewStyleClear : NSGlassEffectViewStyleRegular;
+        view.tintColor = tinted ? [color colorWithAlphaComponent:color.alphaComponent * 0.6] : nil;
+        if (!NSEqualRects(view.frame, at)) view.frame = at;
+        CGRect shape = CGRectMake(radius, want.width, at.size.width, at.size.height);
+        if (CGRectEqualToRect(shape, cut)) return;
+        cut = shape;
+        CGFloat outside = radius > 0 ? radius + want.width : 0;
+        view.cornerRadius = outside;
+        CGMutablePathRef path = CGPathCreateMutable();
+        add_outline(path, view.bounds, outside, NO);
+        add_outline(path, CGRectInset(view.bounds, want.width + overlap, want.width + overlap), MAX(0, radius - overlap), YES);
+        SEL set_path = NSSelectorFromString(@"_setPath:");
+        ((void (*)(id, SEL, CGPathRef))[view methodForSelector:set_path])(view, set_path, path);
+        CGPathRelease(path);
+    }
+}
+
 static void make_panel(void) {
-    panel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, 100, 100) styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
+    panel = [[TlBorderPanel alloc] initWithContentRect:NSMakeRect(0, 0, 100, 100) styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
                                          backing:NSBackingStoreBuffered defer:NO];
     panel.opaque = NO;
     panel.backgroundColor = NSColor.clearColor;
@@ -165,13 +240,14 @@ static void make_panel(void) {
 }
 
 /// Chooses the window that gets the border, or none with 0. `color` is 0xRRGGBBAA, and 0 is the
-/// accent colour. Nothing changes on screen before `tl_border_update`.
-void tl_border(uint32_t id, double width, uint32_t color) {
+/// accent colour. `style` is one of `BorderStyle`. Nothing changes on screen before `tl_border_update`.
+void tl_border(uint32_t id, double width, uint32_t color, uint32_t style) {
     if (id && !panel) make_panel();
     if (id != want.id && sky.request) sky.request(sky.cid, &id, id ? 1 : 0);
     want.id = id;
     want.width = width;
     want.color = color;
+    want.style = style != Solid && can_do_glass() ? style : Solid;
 }
 
 /// For a change that moves no window.
@@ -195,7 +271,8 @@ void tl_border_update(const CGRect *expected) {
     NSRect outer = NSInsetRect(NSMakeRect(r.origin.x, NSMaxY(NSScreen.screens.firstObject.frame) - CGRectGetMaxY(r), r.size.width, r.size.height),
                                -want.width, -want.width);
     // A panel sits on whole points, and the ring takes up the rest.
-    NSRect frame = NSIntegralRect(outer);
+    BOOL solid = want.style == Solid;
+    NSRect frame = NSIntegralRect(solid ? outer : NSInsetRect(outer, -GlassRoom, -GlassRoom));
     CGFloat radius = corner_radius(want.id);
     NSColor *color = want.color ? [NSColor colorWithSRGBRed:(want.color >> 24) / 255.0 green:(want.color >> 16 & 255) / 255.0
                                                        blue:(want.color >> 8 & 255) / 255.0 alpha:(want.color & 255) / 255.0]
@@ -203,12 +280,20 @@ void tl_border_update(const CGRect *expected) {
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     // One pixel lies on the window, to cover the seam between the two smooth edges.
-    ring.borderWidth = want.width + 1 / (panel.backingScaleFactor ?: 2);
-    ring.borderColor = color.CGColor;
-    // The same centre as the window's own corner. A square window keeps a square border.
-    ring.cornerRadius = radius > 0 ? radius + want.width : 0;
+    CGFloat overlap = 1 / (panel.backingScaleFactor ?: 2);
     if (!NSEqualRects(frame, panel.frame)) [panel setFrame:frame display:NO];
-    ring.frame = NSOffsetRect(outer, -frame.origin.x, -frame.origin.y);
+    NSRect at = NSOffsetRect(outer, -frame.origin.x, -frame.origin.y);
+    ring.hidden = !solid;
+    glass.hidden = solid;
+    if (solid) {
+        ring.borderWidth = want.width + overlap;
+        ring.borderColor = color.CGColor;
+        // The same centre as the window's own corner. A square window keeps a square border.
+        ring.cornerRadius = radius > 0 ? radius + want.width : 0;
+        ring.frame = at;
+    } else {
+        fit_glass(at, radius, overlap, color);
+    }
     [CATransaction commit];
     panel.level = [info[(id)kCGWindowLayer] integerValue];
     [panel orderWindow:NSWindowAbove relativeTo:want.id];

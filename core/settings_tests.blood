@@ -103,6 +103,24 @@ test "the border is off until it is turned on, and takes a colour" {
     assert parse_config("[border]\nwidth = 99\ncolor = '#12'\nglow = 1")?.warnings.len() == 3
 }
 
+test "each border style starts at its own width" {
+    let out = edit_config(FILE, "set\tborder.width\t3")?
+    out = edit_config(out, "set\tborder.style\tglass")?
+    let c = parse_config(out)?
+    assert c.border.style == .Glass && c.border.width == 6.0 && c.warnings.is_empty()
+    out = edit_config(out, "set\tborder.width\t8")?
+    assert parse_config(out)?.border.width == 8.0
+    out = edit_config(out, "set\tborder.style\ttinted-glass")?
+    c = parse_config(out)?
+    assert c.border.style == .TintedGlass && c.border.width == 6.0
+    assert settings_model(out, c, [laptop()], []).contains("set\tborder.style\ttinted-glass")
+    assert parse_config(edit_config(out, "set\tborder.style\tsolid")?)?.border.width == 2.0
+    // The width counts wherever it stands in the file.
+    assert parse_config("[border]\nwidth = 9\nstyle = 'glass'")?.border.width == 9.0
+    assert (try edit_config(FILE, "set\tborder.style\twood")).is_err()
+    assert parse_config("[border]\nstyle = 'wood'")?.warnings.len() == 1
+}
+
 test "a rule keeps its other commands" {
     let tiled = edit_config(FILE, "rule-layout\t0\ttiling")?
     assert tiled.contains("run = [\"layout tiling\", \"move-node-to-workspace 2\"]")

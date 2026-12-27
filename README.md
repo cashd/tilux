@@ -48,13 +48,17 @@ Tilux can draw a border around the focused window. It is off until you turn it o
 ```toml
 [border]
     enabled = true
-    width = 2          # points, up to 20
-    color = 'accent'   # or a color such as '#7aa2f7'
+    style = 'solid'    # or 'glass' or 'tinted-glass'
+    width = 2          # points, up to 20; glass starts at 6
+    color = 'accent'   # or a color such as '#7aa2f7'; plain glass has none
 ```
 
 The border has the same corners as its window, lies outside it and ignores the mouse. It covers the edge of a
 neighbour when the gaps are smaller than its width. AeroSpace does not know this section, so do not add it to
 `~/.aerospace.toml`.
+
+The glass styles use Apple's Liquid Glass and need macOS 26. A hollow shape and glass that stays lit around another
+app's window are not in Apple's public interface. On a Mac without them, Tilux draws the solid border.
 
 ## Shell commands
 
