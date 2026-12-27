@@ -77,12 +77,23 @@ static void put(NSView *view, NSView *parent, CGFloat x) {
     [parent addSubview:view];
 }
 
-static TlRow *action_row(NSString *title, uint32_t kind, NSRect frame) {
+/// `symbol` names one of Apple's SF Symbols, or is nil.
+static TlRow *action_row(NSString *title, NSString *symbol, uint32_t kind, NSRect frame) {
     TlRow *row = [[TlRow alloc] initWithFrame:frame];
     row.name = title;
     row.kind = kind;
     row.accessibilityLabel = title;
-    put(label(title, 13, NSFontWeightRegular, NSColor.labelColor), row, 12);
+    CGFloat x = 12;
+    NSImage *image = symbol ? [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:nil] : nil;
+    if (image) {
+        NSImageView *icon = [NSImageView imageViewWithImage:image];
+        icon.symbolConfiguration = [NSImageSymbolConfiguration configurationWithPointSize:13 weight:NSFontWeightRegular];
+        icon.contentTintColor = NSColor.labelColor;
+        [icon setFrameSize:icon.fittingSize];
+        put(icon, row, x);
+        x += NSWidth(icon.frame) + 6;
+    }
+    put(label(title, 13, NSFontWeightRegular, NSColor.labelColor), row, x);
     return row;
 }
 
@@ -133,8 +144,8 @@ static NSView *build_rows(void) {
     NSView *body = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, Width, 100)];
     CGFloat y = Inset;
     CGFloat half = (w - 4) / 2;
-    [body addSubview:action_row(@"Settings…", EvSettings, NSMakeRect(Inset, y, half, RowHeight))];
-    [body addSubview:action_row(@"Quit Tilux", EvQuit, NSMakeRect(Inset + half + 4, y, half, RowHeight))];
+    [body addSubview:action_row(@"Settings…", @"gearshape", EvSettings, NSMakeRect(Inset, y, half, RowHeight))];
+    [body addSubview:action_row(@"Quit", nil, EvQuit, NSMakeRect(Inset + half + 4, y, half, RowHeight))];
     y += RowHeight + 6;
     NSBox *line = [[NSBox alloc] initWithFrame:NSMakeRect(Inset + 12, y, w - 24, 1)];
     line.boxType = NSBoxSeparator;
