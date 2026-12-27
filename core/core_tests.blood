@@ -75,7 +75,7 @@ fn start(config: str, move monitors: Vec<Monitor>) -> Wm fails { BadConfig } {
 fn open(mut wm: Wm, n: u32) {
     let fx: Vec<Effect> = []
     for id in 1..=n {
-        wm.add_window(window(id), false)
+        wm.add_window(window(id), false, 10_000)
         wm.focus_reported(id, mut fx, 10_000)
     }
 }
@@ -280,6 +280,32 @@ test "a parked window that macOS nudges up is left alone" {
     let at = frame_of(wm.plan(), 1)
     wm.moved(1, Rect { y: at.y - 40.0, ..at })
     assert wm.plan().is_empty()
+}
+
+test "apps return to their workspace after a restart" {
+    let wm = start(CONFIG, [laptop()])?
+    open(mut wm, 2)
+    let _ = key(mut wm, "move-node-to-workspace M")?
+    let kept = wm.remember("one")
+
+    // Tilux starts again: every window goes back to its own place.
+    let same = start(CONFIG, [laptop()])?
+    same.recall(kept, "one")
+    same.add_window(window(1), true, 500)
+    same.add_window(window(2), true, 500)
+    assert same.home_of(1) is .Some("1")
+    assert same.home_of(2) is .Some("M")
+    assert same.remember("one") == kept
+
+    // The Mac starts again: window ids are new, so the app decides. Later windows open here.
+    let later = start(CONFIG, [laptop()])?
+    later.recall(kept, "two")
+    later.add_window(window(1), false, 500)
+    later.add_window(window(7), false, 900)
+    later.add_window(window(8), false, 90_000)
+    assert later.home_of(1) is .Some("M")
+    assert later.home_of(7) is .Some("M")
+    assert later.home_of(8) is .Some("1")
 }
 
 test "workspaces travel between displays and survive an unplugged one" {
