@@ -1,6 +1,6 @@
 namespace tilux
 
-@repr(C) @derive(Copy)
+@repr(C)
 pub struct RawEvent {
     pub kind: u32
     pub id: u32
@@ -28,7 +28,7 @@ pub struct RawPlace {
     pub h: f64
 }
 
-@repr(C) @derive(Copy)
+@repr(C)
 pub struct RawMonitor {
     pub id: u32
     pub main: u32
@@ -53,6 +53,7 @@ pub extern service Mac {
     fn sleep_ms(ms: u32) = "tl_sleep_ms"
     fn now_ms() -> u64 = "tl_now_ms"
     fn start(manage: u8) = "tl_start"
+    fn rehearse(switches: u32) = "tl_rehearse"
     fn next(mut event: RawEvent, mut text: [u8]) = "tl_next"
     fn monitor_count() -> u32 = "tl_monitor_count"
     fn monitor(index: u32, mut out: RawMonitor, mut name: [u8]) = "tl_monitor"

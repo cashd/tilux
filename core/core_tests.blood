@@ -376,6 +376,31 @@ test "the overview lists workspaces in use, each app once" {
     assert wm.overview().len() == 1
 }
 
+/// `scripts/check-switching.sh` relies on this: each workspace fills the display, and a switch only moves windows.
+test "a rehearsal fills the display on both workspaces" {
+    let wm = start(REHEARSAL, [laptop()])?
+    let titles = ["Probe 1", "Probe 2 left", "Probe 2 right"]
+    let fx: Vec<Effect> = []
+    for i in 0..3 {
+        let w = window(i.to_u32() + 1)
+        w.title = titles[i].clone()
+        wm.add_window(w, true, 10_000)
+    }
+    wm.run([Command.Workspace("probe-1")], mut fx, 10_000)
+    let _ = wm.plan()
+    for name in ["probe-2", "probe-1", "probe-2"] {
+        wm.run([Command.Workspace(name.clone())], mut fx, 20_000)
+        let shown = 0.0
+        let places = wm.plan()
+        assert places.len() == 3
+        for p in places {
+            assert !p.resized
+            if !p.hidden { shown += p.rect.overlap(laptop().visible) }
+        }
+        assert shown == 1000.0 * 760.0
+    }
+}
+
 /// Any sequence of commands must keep every window in exactly one tree, inside its display.
 test "random commands never lose or overlap a tile" (seed: u64, mut t: std.Tape) {
     let words = [

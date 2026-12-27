@@ -76,6 +76,14 @@ static BOOL window_bounds(uint32_t window_id, CGRect *out) {
 @property(assign) AXObserverRef observer;
 @end
 @implementation TlApp
+- (instancetype)initWithApp:(NSRunningApplication *)app {
+    if (!(self = [super init])) return nil;
+    _app = app;
+    _queue = dispatch_queue_create("tilux.app", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0));
+    _element = AXUIElementCreateApplication(app.processIdentifier);
+    AXUIElementSetMessagingTimeout(_element, 1.0);
+    return self;
+}
 - (void)dealloc {
     if (_observer) CFRelease(_observer);
     if (_element) CFRelease(_element);
@@ -109,7 +117,7 @@ static NSMutableDictionary<NSNumber *, TlWindow *> *windows;
 static NSMutableArray<TlItem *> *pending;
 static NSMutableSet<NSNumber *> *dragged, *moved;
 static NSStatusItem *status;
-static BOOL starting = YES, flush_queued = NO;
+static BOOL starting = YES, flush_queued = NO, rehearsing = NO;
 
 static void push(TlItem *item) {
     [pending addObject:item];
@@ -287,12 +295,8 @@ static void watch(NSRunningApplication *app, int tries) {
     pid_t pid = app.processIdentifier;
     if (pid <= 0 || pid == getpid() || app.terminated || apps[@(pid)]) return;
     if (app.activationPolicy != NSApplicationActivationPolicyRegular) return;
-    TlApp *owner = [TlApp new];
-    owner.app = app;
-    owner.queue = dispatch_queue_create("tilux.app", dispatch_queue_attr_make_with_qos_class(
-        DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0));
-    owner.element = AXUIElementCreateApplication(pid);
-    AXUIElementSetMessagingTimeout(owner.element, 1.0);
+    if (rehearsing && ![app.bundleIdentifier isEqual:@"dev.cashd.tilux.probe"]) return;
+    TlApp *owner = [[TlApp alloc] initWithApp:app];
     AXObserverRef observer = NULL;
     if (AXObserverCreate(pid, on_ax, &observer) != kAXErrorSuccess) return;
     owner.observer = observer;
@@ -515,6 +519,19 @@ void tl_start(uint8_t manage) {
 
     for (NSRunningApplication *app in NSWorkspace.sharedWorkspace.runningApplications) if (!app.hidden) watch(app, 20);
     starting = NO;
+}
+
+/// Called before `tl_start`. Only windows of the probe app are managed, and the switches come by themselves.
+void tl_rehearse(uint32_t switches) {
+    rehearsing = YES;
+    // The windows need a moment to be found. The first switch only makes sure where the others begin.
+    for (uint32_t i = 0; i <= switches + 1; i++) {
+        int64_t ms = i == 0 ? 3000 : 3600 + 400 * (int64_t)i + (i > switches ? 1000 : 0);
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, ms * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+            if (i > switches) tl_push_text(EvQuit, @"");
+            else tl_push_text(EvPicked, i % 2 ? @"probe-2" : @"probe-1");
+        });
+    }
 }
 
 static uint32_t put_text(NSString *text, uint8_t *out, size_t cap, size_t *at) {
