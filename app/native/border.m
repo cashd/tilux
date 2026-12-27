@@ -182,9 +182,9 @@ static void fit_glass(NSRect at, CGFloat radius, CGFloat overlap, NSColor *color
             [panel.contentView addSubview:view];
         }
         // The clear kind bends light the most. The regular kind also casts a shadow, on the window too.
-        // Clear glass can't be seen on white, so even plain glass gets a little grey.
+        // Clear glass can't be seen on white, so even plain glass gets some grey.
         view.style = NSGlassEffectViewStyleClear;
-        view.tintColor = want.style == TintedGlass ? [color colorWithAlphaComponent:color.alphaComponent * 0.6] : [NSColor colorWithWhite:0.5 alpha:0.3];
+        view.tintColor = want.style == TintedGlass ? [color colorWithAlphaComponent:color.alphaComponent * 0.6] : [NSColor colorWithWhite:0.5 alpha:0.6];
         if (!NSEqualRects(view.frame, at)) view.frame = at;
         CGRect shape = CGRectMake(radius, want.width, at.size.width, at.size.height);
         if (CGRectEqualToRect(shape, cut)) return;
@@ -269,7 +269,8 @@ void tl_border_update(const CGRect *expected) {
                                -want.width, -want.width);
     // A panel sits on whole points, and the ring takes up the rest.
     BOOL solid = want.style == Solid;
-    NSRect frame = NSIntegralRect(outer);
+    // Glass has a soft outline that reaches a little further out.
+    NSRect frame = NSIntegralRect(solid ? outer : NSInsetRect(outer, -1, -1));
     CGFloat radius = corner_radius(want.id);
     NSColor *color = want.color ? [NSColor colorWithSRGBRed:(want.color >> 24) / 255.0 green:(want.color >> 16 & 255) / 255.0
                                                        blue:(want.color >> 8 & 255) / 255.0 alpha:(want.color & 255) / 255.0]
