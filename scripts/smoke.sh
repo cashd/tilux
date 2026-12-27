@@ -8,6 +8,8 @@ cd "$(dirname "$0")/.."
 
 work=$(mktemp -d)
 cat > "$work/config.toml" <<'TOML'
+[border]
+    enabled = true
 [gaps]
     inner.horizontal = 12
 [mode.main.binding]

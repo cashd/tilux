@@ -23,6 +23,16 @@ pub struct WindowRule {
     pub commands: Vec<Command>
 }
 
+/// The border around the focused window.
+pub struct Border {
+    pub on: bool
+    pub width: f64
+    /// 0xRRGGBBAA. 0 is the accent colour of the Mac.
+    pub color: u32
+}
+
+pub const THICKEST_BORDER: f64 = 20.0
+
 pub struct Config {
     pub flatten: bool
     pub alternate: bool
@@ -36,6 +46,7 @@ pub struct Config {
     pub right: GapRule
     pub top: GapRule
     pub bottom: GapRule
+    pub border: Border
     pub modes: Vec<KeyMode>
     pub rules: Vec<WindowRule>
     pub on_monitor_changed: Vec<Command>
@@ -63,6 +74,7 @@ pub fn Config.empty() -> Config {
         right: same(0.0)
         top: same(0.0)
         bottom: same(0.0)
+        border: Border { on: false, width: 2.0, color: 0 }
         modes: []
         rules: []
         on_monitor_changed: []
@@ -113,6 +125,7 @@ pub fn parse_config(text: str) -> Config fails { BadConfig } {
                 _ => {},
             },
             "gaps" => read_gaps(mut c, e.value),
+            "border" => read_border(mut c, e.value),
             "mode" => read_modes(mut c, e.value),
             "on-window-detected" => read_rules(mut c, e.value),
             "on-focused-monitor-changed" => c.on_monitor_changed = commands(e.value, mut c.warnings),
@@ -174,6 +187,48 @@ priv fn read_gaps(mut c: Config, v: toml.Value) {
     c.right = gap_rule(outer.get("right"))
     c.top = gap_rule(outer.get("top"))
     c.bottom = gap_rule(outer.get("bottom"))
+}
+
+priv fn read_border(mut c: Config, v: toml.Value) {
+    let .Table(entries) = v else { return }
+    for e in entries {
+        match e.key {
+            "enabled" => c.border.on = bool_of(e.value, false),
+            "width" => match number(e.value) {
+                .Some(n) if n > 0.0 && n <= THICKEST_BORDER => c.border.width = n,
+                _ => c.warnings.push("border.width: use a number above 0 and up to 20"),
+            },
+            "color" => match e.value {
+                .Str("accent") => c.border.color = 0,
+                _ => match color_of(v.get_str("color") ?? "") {
+                    .Some(rgba) => c.border.color = rgba,
+                    .None => c.warnings.push("border.color: use 'accent' or a color such as '#7aa2f7'"),
+                },
+            },
+            _ => c.warnings.push("border.${e.key} is not supported"),
+        }
+    }
+}
+
+/// Reads `#rrggbb` or `#rrggbbaa`. Something fully see-through is no colour for a border.
+pub fn color_of(text: str) -> Option<u32> {
+    if !text.starts_with("#") || (text.len() != 7 && text.len() != 9) { return .None }
+    let out: u32 = 0
+    for i in 1..text.len() {
+        let c = text.byte(i)
+        let digit = if c >= '0' && c <= '9' {
+            c - '0'
+        } else if c >= 'a' && c <= 'f' {
+            c - 'a' + 10
+        } else if c >= 'A' && c <= 'F' {
+            c - 'A' + 10
+        } else {
+            return .None
+        }
+        out = out << 4 | digit.to_u32()
+    }
+    if text.len() == 7 { out = out << 8 | 255 }
+    if out & 255 == 0 { .None } else { .Some(out) }
 }
 
 priv fn gap_rule(v: Option<toml.Value>) -> GapRule {

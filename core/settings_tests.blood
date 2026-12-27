@@ -89,6 +89,20 @@ test "switches and choices are written" {
     assert (try edit_config(FILE, "set\twat\t1")).is_err()
 }
 
+test "the border is off until it is turned on, and takes a colour" {
+    assert !parse_config(FILE)?.border.on
+    let out = edit_config(FILE, "set\tborder.enabled\t1")?
+    out = edit_config(out, "set\tborder.width\t3")?
+    out = edit_config(out, "set\tborder.color\t#7aa2f7")?
+    let c = parse_config(out)?
+    assert c.border.on && c.border.width == 3.0 && c.border.color == 0x7aa2f7ff && c.warnings.is_empty()
+    assert settings_model(out, c, [laptop()], []).contains("set\tborder.color\t#7aa2f7")
+    assert parse_config(edit_config(out, "set\tborder.color\taccent")?)?.border.color == 0
+    assert (try edit_config(FILE, "set\tborder.color\tblue")).is_err()
+    assert (try edit_config(FILE, "set\tborder.width\t0")).is_err()
+    assert parse_config("[border]\nwidth = 99\ncolor = '#12'\nglow = 1")?.warnings.len() == 3
+}
+
 test "a rule keeps its other commands" {
     let tiled = edit_config(FILE, "rule-layout\t0\ttiling")?
     assert tiled.contains("run = [\"layout tiling\", \"move-node-to-workspace 2\"]")

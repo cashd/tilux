@@ -40,6 +40,22 @@ Tilux keeps the workspace of each app and window in `~/Library/Application Suppo
 of Tilux every window goes back to its place. After a restart of the Mac each app opens on the workspace where it was
 last, unless a window rule in the config says otherwise. The file holds app ids and workspace names, but no window titles.
 
+## Border
+
+Tilux can draw a border around the focused window. It is off until you turn it on in **Settings… > Layout**, or in
+`tilux.toml`:
+
+```toml
+[border]
+    enabled = true
+    width = 2          # points, up to 20
+    color = 'accent'   # or a color such as '#7aa2f7'
+```
+
+The border has the same corners as its window, lies outside it and ignores the mouse. It covers the edge of a
+neighbour when the gaps are smaller than its width. AeroSpace does not know this section, so do not add it to
+`~/.aerospace.toml`.
+
 ## Shell commands
 
 `exec-and-forget` is off, because macOS treats what it starts as Tilux, with Tilux's access. To turn it on,
@@ -71,8 +87,8 @@ Tilux parks windows as well, and changes what happens around it:
 
 - `core/` decides everything: tree, layout, workspaces, commands, config. It has no access to the system, so
   `blood test core` runs anywhere.
-- `app/main.blood` is the event loop. `app/native/tilux.m` talks to macOS, `app/native/panel.m` draws the
-  menu bar panel, and `app/native/settings.m` the settings window.
+- `app/main.blood` is the event loop. `app/native/tilux.m` talks to macOS, `app/native/border.m` draws the
+  border, `app/native/panel.m` the menu bar panel, and `app/native/settings.m` the settings window.
 - `scripts/smoke.sh` drives real windows on a throwaway Mac. CI runs it.
 
 ## Contributing
