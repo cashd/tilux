@@ -5,13 +5,15 @@
 
 #include "tilux.h"
 
-static const CGFloat Width = 260, RowHeight = 34, Inset = 8, Radius = 20;
+/// The panel grows past `Narrowest` when a workspace needs the room.
+static const CGFloat Narrowest = 180, RowHeight = 34, Inset = 8, Radius = 20;
 /// Space from the edge of a row to what is in it, the same on both sides of every row.
 static const CGFloat Padding = 12;
 /// A text field keeps this much empty space on each side of its text.
 static const CGFloat TextMargin = 2;
 /// App icons keep about this much empty space around their artwork.
 static const CGFloat IconMargin = 1;
+static const CGFloat LongestName = 90, NameGap = 24, IconGap = 3;
 static const NSUInteger MostIcons = 6;
 
 static NSPanel *panel;
@@ -97,7 +99,7 @@ static TlRow *action_row(NSString *title, NSString *symbol, uint32_t kind) {
         icon.contentTintColor = NSColor.labelColor;
         [icon setFrameSize:icon.fittingSize];
         put(icon, row, x);
-        x += NSWidth(icon.frame) + 4;
+        x += NSWidth(icon.frame) + 6;
     }
     NSTextField *text = label(title, 13, NSFontWeightRegular, NSColor.labelColor);
     put(text, row, x - TextMargin);
@@ -106,56 +108,69 @@ static TlRow *action_row(NSString *title, NSString *symbol, uint32_t kind) {
 }
 
 /// One workspace, written by Blood as `name <tab> state <tab> pids`. State 2 is the focused one, 1
-/// is on screen on another display, and 0 is hidden.
-static TlRow *workspace_row(NSString *line, NSRect frame) {
+/// is on screen on another display, and 0 is hidden. The row is as narrow as it can be, and its icons
+/// stay at the right edge when it is made wider.
+static TlRow *workspace_row(NSString *line) {
     NSArray<NSString *> *parts = [line componentsSeparatedByString:@"\t"];
     if (parts.count != 3) return nil;
     int state = parts[1].intValue;
-    TlRow *row = [[TlRow alloc] initWithFrame:frame];
+    NSTextField *name = label(parts[0], 14, NSFontWeightSemibold, state ? NSColor.labelColor : NSColor.secondaryLabelColor);
+    if (NSWidth(name.frame) > LongestName) [name setFrameSize:NSMakeSize(LongestName, NSHeight(name.frame))];
+
+    NSMutableArray<NSView *> *icons = [NSMutableArray new];
+    NSUInteger left_out = 0;
+    for (NSString *pid in [parts[2] componentsSeparatedByString:@" "]) {
+        NSRunningApplication *app = pid.length ? [NSRunningApplication runningApplicationWithProcessIdentifier:pid.intValue] : nil;
+        if (!app.icon) continue;
+        if (icons.count == MostIcons) {
+            left_out++;
+            continue;
+        }
+        NSImageView *icon = [NSImageView imageViewWithImage:app.icon];
+        icon.frame = NSMakeRect(0, 0, 20, 20);
+        icon.toolTip = app.localizedName;
+        [icons addObject:icon];
+    }
+    CGFloat edge = IconMargin;
+    if (left_out) {
+        [icons addObject:label([NSString stringWithFormat:@"+%lu", (unsigned long)left_out], 11, NSFontWeightMedium, NSColor.secondaryLabelColor)];
+        edge = TextMargin;
+    }
+
+    CGFloat width = 2 * Padding + NSWidth(name.frame) - 2 * TextMargin + (icons.count ? NameGap - IconGap : 0);
+    for (NSView *icon in icons) width += NSWidth(icon.frame) + IconGap;
+    TlRow *row = [[TlRow alloc] initWithFrame:NSMakeRect(0, 0, width, RowHeight)];
     row.name = parts[0];
     row.kind = EvPicked;
     row.current = state == 2;
     row.accessibilityLabel = [NSString stringWithFormat:state == 2 ? @"Workspace %@, current" : @"Workspace %@", parts[0]];
-    NSTextField *name = label(parts[0], 14, NSFontWeightSemibold, state ? NSColor.labelColor : NSColor.secondaryLabelColor);
-    if (NSWidth(name.frame) > 90) [name setFrameSize:NSMakeSize(90, NSHeight(name.frame))];
     put(name, row, Padding - TextMargin);
-
-    NSMutableArray<NSRunningApplication *> *apps = [NSMutableArray new];
-    for (NSString *pid in [parts[2] componentsSeparatedByString:@" "]) {
-        NSRunningApplication *app = pid.length ? [NSRunningApplication runningApplicationWithProcessIdentifier:pid.intValue] : nil;
-        if (app.icon) [apps addObject:app];
-    }
-    CGFloat x = NSWidth(frame) - Padding;
-    if (apps.count > MostIcons) {
-        NSString *rest = [NSString stringWithFormat:@"+%lu", (unsigned long)(apps.count - MostIcons)];
-        NSTextField *more = label(rest, 11, NSFontWeightMedium, NSColor.secondaryLabelColor);
-        x -= NSWidth(more.frame) - TextMargin;
-        put(more, row, x);
-        x -= 4 - TextMargin;
-        [apps removeObjectsInRange:NSMakeRange(MostIcons, apps.count - MostIcons)];
-    } else {
-        x += IconMargin;
-    }
-    for (NSRunningApplication *app in apps.reverseObjectEnumerator) {
-        NSImageView *icon = [NSImageView imageViewWithImage:app.icon];
-        icon.frame = NSMakeRect(0, 0, 20, 20);
-        icon.toolTip = app.localizedName;
-        x -= 20;
+    CGFloat x = width - Padding + edge;
+    for (NSView *icon in icons.reverseObjectEnumerator) {
+        x -= NSWidth(icon.frame);
         put(icon, row, x);
-        x -= 3;
+        icon.autoresizingMask = NSViewMinXMargin;
+        x -= IconGap;
     }
     return row;
 }
 
 /// Lays the rows out from the bottom up and returns them in one view.
 static NSView *build_rows(void) {
-    NSArray<NSString *> *lines = rows_text.length ? [rows_text componentsSeparatedByString:@"\n"] : @[];
-    CGFloat w = Width - 2 * Inset;
-    NSView *body = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, Width, 100)];
-    CGFloat y = Inset;
     TlRow *settings = action_row(@"Settings", @"gearshape", EvSettings), *quit = action_row(@"Quit", nil, EvQuit);
+    CGFloat width = Narrowest;
+    NSMutableArray<TlRow *> *rows = [NSMutableArray new];
+    for (NSString *text in rows_text.length ? [rows_text componentsSeparatedByString:@"\n"] : @[]) {
+        TlRow *row = workspace_row(text);
+        if (!row) continue;
+        [rows addObject:row];
+        width = MAX(width, ceil(NSWidth(row.frame)) + 2 * Inset);
+    }
+    CGFloat w = width - 2 * Inset;
+    NSView *body = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, width, 100)];
+    CGFloat y = Inset;
     settings.frameOrigin = NSMakePoint(Inset, y);
-    quit.frameOrigin = NSMakePoint(NSMaxX(settings.frame) + 2, y);
+    quit.frameOrigin = NSMakePoint(width - Inset - NSWidth(quit.frame), y);
     [body addSubview:settings];
     [body addSubview:quit];
     y += RowHeight + 6;
@@ -163,13 +178,12 @@ static NSView *build_rows(void) {
     line.boxType = NSBoxSeparator;
     [body addSubview:line];
     y += 7;
-    for (NSString *text in lines.reverseObjectEnumerator) {
-        TlRow *row = workspace_row(text, NSMakeRect(Inset, y, w, RowHeight));
-        if (!row) continue;
+    for (TlRow *row in rows.reverseObjectEnumerator) {
+        row.frame = NSMakeRect(Inset, y, w, RowHeight);
         [body addSubview:row];
         y += RowHeight + 2;
     }
-    [body setFrameSize:NSMakeSize(Width, y - 2 + Inset)];
+    [body setFrameSize:NSMakeSize(width, y - 2 + Inset)];
     return body;
 }
 
@@ -193,8 +207,9 @@ NSView *tl_on_glass(NSView *body, CGFloat radius) {
 
 static void refresh(void) {
     NSView *view = tl_on_glass(build_rows(), Radius);
-    CGFloat top = NSMaxY(panel.frame);
-    [panel setFrame:NSMakeRect(NSMinX(panel.frame), top - NSHeight(view.frame), Width, NSHeight(view.frame)) display:NO];
+    NSSize size = view.frame.size;
+    CGFloat middle = NSMidX(panel.frame), top = NSMaxY(panel.frame);
+    [panel setFrame:NSMakeRect(round(middle - size.width / 2), top - size.height, size.width, size.height) display:NO];
     panel.contentView = view;
     [panel invalidateShadow];
 }
@@ -205,7 +220,7 @@ void tl_panel_toggle(NSStatusBarButton *button) {
         return;
     }
     if (!panel) {
-        panel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, Width, 100)
+        panel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, Narrowest, 100)
                                            styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
                                              backing:NSBackingStoreBuffered defer:YES];
         panel.level = NSPopUpMenuWindowLevel;
@@ -219,7 +234,7 @@ void tl_panel_toggle(NSStatusBarButton *button) {
     refresh();
     NSRect item = button.window.frame;
     NSRect screen = (button.window.screen ?: NSScreen.mainScreen).visibleFrame;
-    CGFloat x = MIN(MAX(NSMidX(item) - Width / 2, NSMinX(screen) + 8), NSMaxX(screen) - Width - 8);
+    CGFloat x = MIN(MAX(NSMidX(item) - NSWidth(panel.frame) / 2, NSMinX(screen) + 8), NSMaxX(screen) - NSWidth(panel.frame) - 8);
     [panel setFrameOrigin:NSMakePoint(x, NSMinY(item) - NSHeight(panel.frame) - 6)];
     [panel orderFrontRegardless];
     // This sees clicks in other apps only. The panel's own rows and the menu bar item handle theirs.
