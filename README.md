@@ -30,7 +30,7 @@ It does not read what is inside windows, and it has no code that goes online.
 
 ## Settings
 
-Click the menu bar item and choose **Settings…** to change shortcuts, gaps and app rules. `tilux --settings` opens
+Click the menu bar item and choose **Settings** to change shortcuts, gaps and app rules. `tilux --settings` opens
 the same window without managing any windows. Changes go to `tilux.toml`. The first one copies `~/.aerospace.toml`
 there, and the AeroSpace file itself is never written.
 
