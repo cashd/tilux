@@ -61,6 +61,7 @@ step "Lint (blood lint)" blood lint
 step "Logic tests (blood test core)" blood test core
 step "Comparison results (python3)" python3 -B check/compare_test.py
 step "Shell scripts (shellcheck)" lint_scripts
+step "Workflow triggers" scripts/check-workflows.sh
 if [ "$(uname)" = Darwin ]; then
     step "Mac code, format (clang-format)" format_native
     step "Mac code, no warnings (clang)" compile_native

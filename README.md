@@ -102,7 +102,8 @@ git tag v0.1.0 && git push origin v0.1.0
 puts the zip on GitHub Releases. `scripts/app.env` holds the app's name and bundle ID.
 
 `scripts/signing-setup.sh` creates the certificate and saves it with Apple's API key as GitHub secrets. In a public
-repository only version tags can read them. The certificate expires every year, so run the script again then.
+repository only version tags can read them, and each release waits for your approval on GitHub. The
+certificate expires every year, so run the script again then.
 
 ## Code
 

@@ -14,8 +14,12 @@ password="$dir/password"
 # macOS's own openssl writes a .p12 that the keychain can read. Newer ones from Homebrew may not.
 ssl=/usr/bin/openssl
 
+# Only version tags reach the secrets, and each release waits for approval by whoever runs this. The
+# request names both rules, so that running it again cannot drop one.
 protect() {
+    reviewer=$(gh api user --jq .id) || return 1
     gh api -X PUT "repos/$1/environments/release" \
+        -F 'reviewers[][type]=User' -F "reviewers[][id]=$reviewer" \
         -F 'deployment_branch_policy[protected_branches]=false' \
         -F 'deployment_branch_policy[custom_branch_policies]=true' > /dev/null || return 1
     policies="repos/$1/environments/release/deployment-branch-policies"
