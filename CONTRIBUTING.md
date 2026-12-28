@@ -38,6 +38,8 @@ version and hash are at the top of the script.
 - Decisions about windows, workspaces and settings belong in `core/`, with a test. The core has no access to the
   system.
 - Calls to macOS belong in `app/native/`. Keep them small, and leave the decision to the core.
+- Workflows never use the `pull_request_target` trigger, because it can hand secrets to code from a stranger. A check
+  fails on it, and the repository's Actions policy blocks it.
 
 ## Before you open a pull request
 
