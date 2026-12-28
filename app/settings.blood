@@ -84,7 +84,7 @@ priv fn settings_only(move config: core.Config, move source: Source) needs { Mac
         if op == "closed" { return }
         if op == "record" || op == "recorded" { continue }
         if op != "open" && op != "reload" && !change(mut s, op) { continue }
-        match try load(s.path) {
+        match try load(s.path, true) {
             .Ok(next) => c = next,
             .Err(e) => Mac.settings_note(e.why),
         }

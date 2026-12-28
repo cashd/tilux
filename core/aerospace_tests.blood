@@ -37,6 +37,8 @@ run = 'layout tiling'
 const MOVED: str = """
 # Tilux settings, moved over from ~/.aerospace.toml. Tilux does not read that file any more.
 
+version = 1
+
 [general]
 pointer-follows-display = true
 
@@ -71,7 +73,7 @@ title = "Call"
 float = false
 """
 
-fn moved(text: str) -> Moved fails { BadConfig } { move_aerospace(text, "~/.aerospace.toml", true)? }
+fn moved(text: str) -> Moved fails { BadConfig } { provide { Patterns.Regex } { move_aerospace(text, "~/.aerospace.toml", true)? } }
 
 test "an AeroSpace file moves over as a whole" {
     let m = moved(AEROSPACE)?
@@ -116,7 +118,7 @@ test "an older tilux.toml keeps its border and its shell commands" {
     assert c.border.on && c.border.style == .Glass && c.border.width == 7.5 && c.border.color == 0x7aa2f7ff
     assert c.allow_exec && c.exec_lines() == ["open -a Notes"]
     // Someone else may have written it.
-    let doubtful = move_aerospace(old, "~/.config/tilux/tilux.toml", false)?
+    let doubtful = provide { Patterns.Regex } { move_aerospace(old, "~/.config/tilux/tilux.toml", false)? }
     assert !parse_config(doubtful.text)?.allow_exec && doubtful.skipped.len() == 1
 }
 
@@ -144,9 +146,9 @@ run = ['layout tiling', 'focus left']
     assert c.warnings == [] && c.rules.len() == 2
     assert c.rules[0].float is .Some(true) && c.rules[0].workspace == "2"
     let w = window(1)
-    assert !c.rules[1].applies(w)
+    assert !applies(c.rules[1], w)
     w.title = "A \"b\" 12"
-    assert c.rules[1].applies(w)
+    assert applies(c.rules[1], w)
 }
 
 test "a broken AeroSpace file is refused" {

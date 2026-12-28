@@ -1,0 +1,9 @@
+namespace core
+
+/// Regular expressions, which match anywhere in a text without regard to case. The app takes those of macOS:
+/// an engine in Blood brings its own Unicode tables, and was a third of the program.
+pub service Patterns {
+    fn valid(pattern: str) -> bool
+    /// False when `pattern` is not valid.
+    fn found(pattern: str, text: str) -> bool
+}

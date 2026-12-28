@@ -18,8 +18,9 @@ pub struct GapRule {
 
 pub struct WindowRule {
     pub app_id: str
-    pub app_name: Option<regex.Matcher>
-    pub title: Option<regex.Matcher>
+    /// Patterns for `Patterns`. Empty ones match everything.
+    pub app_name: str
+    pub title: str
     /// `.None` leaves it as it would be without the rule.
     pub float: Option<bool>
     /// Empty for the workspace that the window would open on anyway.
@@ -134,6 +135,12 @@ pub fn parse_config(text: str) -> Config fails { BadConfig } {
     let .Table(entries) = doc else { return c }
     for e in entries {
         match e.key {
+            "version" => match version_of(doc) {
+                .None => c.warnings.push("version: this has to be the whole number that Tilux wrote"),
+                .Some(n) => if n > CONFIG_VERSION {
+                    c.warnings.push("version: this file is from a newer Tilux, so update Tilux. Until then it uses what it knows")
+                },
+            },
             "general" => read_general(mut c, e.value),
             "layout" => read_layout(mut c, e.value),
             "gaps" => read_gaps(mut c, e.value),
@@ -405,12 +412,12 @@ priv fn read_rules(mut c: Config, v: toml.Value) {
 /// Any mistake drops the whole rule: without one of its conditions it would match other windows too.
 priv fn read_rule(item: toml.Value) -> WindowRule fails { BadConfig } {
     let .Table(entries) = item else { fail BadConfig { why: "it has no settings" } }
-    let rule = WindowRule { app_id: "", app_name: .None, title: .None, float: .None, workspace: "" }
+    let rule = WindowRule { app_id: "", app_name: "", title: "", float: .None, workspace: "" }
     for e in entries {
         match (e.key, e.value) {
             ("app", .Str(s)) => rule.app_id = s.clone(),
-            ("app-name", .Str(s)) => rule.app_name = .Some(pattern(s)?),
-            ("title", .Str(s)) => rule.title = .Some(pattern(s)?),
+            ("app-name", .Str(s)) => rule.app_name = s.clone(),
+            ("title", .Str(s)) => rule.title = s.clone(),
             ("float", .Bool(b)) => rule.float = .Some(b),
             ("workspace", .Str(s)) => rule.workspace = s.clone(),
             ("workspace", .Int(n)) => rule.workspace = "$n",
@@ -421,17 +428,25 @@ priv fn read_rule(item: toml.Value) -> WindowRule fails { BadConfig } {
     rule
 }
 
-/// Matches anywhere in a text, without regard to case.
-priv fn pattern(text: str) -> regex.Matcher fails { BadConfig } {
-    regex.Matcher.compile("(?i:$text)", regex.CompileOptions {}) catch {
-        e => fail BadConfig { why: "pattern '$text': ${e.why}" }
+/// Leaves out each rule with a broken pattern, with a warning. Unchecked, such a rule matches nothing.
+pub fn Config.check_patterns(mut c: Config) needs { Patterns } {
+    for r in std.mem.take(mut c.rules) {
+        if !r.app_name.is_empty() && !Patterns.valid(r.app_name) {
+            c.warnings.push(broken(r.app_name))
+        } else if !r.title.is_empty() && !Patterns.valid(r.title) {
+            c.warnings.push(broken(r.title))
+        } else {
+            c.rules.push(r.clone())
+        }
     }
 }
 
-pub fn WindowRule.applies(r: WindowRule, w: WindowInfo) -> bool {
+priv fn broken(pattern: str) -> str { "a window rule is skipped: '$pattern' is not a valid regular expression" }
+
+pub fn WindowRule.applies(r: WindowRule, w: WindowInfo) -> bool needs { Patterns } {
     if !r.app_id.is_empty() && r.app_id != w.app_id { return false }
-    if r.app_name is .Some(m) && !m.is_match_bytes_at(w.app_name, 0) { return false }
-    if r.title is .Some(m) && !m.is_match_bytes_at(w.title, 0) { return false }
+    if !r.app_name.is_empty() && !Patterns.found(r.app_name, w.app_name) { return false }
+    if !r.title.is_empty() && !Patterns.found(r.title, w.title) { return false }
     true
 }
 

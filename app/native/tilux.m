@@ -771,6 +771,27 @@ void tl_title(const uint8_t *text, size_t len) {
     status.button.title = lines[0];
 }
 
+static NSRegularExpression *pattern_of(const uint8_t *text, size_t len) {
+    NSString *pattern = [[NSString alloc] initWithBytes:text length:len encoding:NSUTF8StringEncoding];
+    return pattern ? [NSRegularExpression regularExpressionWithPattern:pattern options:NSRegularExpressionCaseInsensitive error:NULL] : nil;
+}
+
+uint8_t tl_pattern_valid(const uint8_t *text, size_t len) { return pattern_of(text, len) != nil; }
+
+/// Gives up after a moment: some patterns take forever on a text made for that, and a web page can choose its title.
+uint8_t tl_pattern_found(const uint8_t *text, size_t len, const uint8_t *in, size_t in_len) {
+    NSString *title = [[NSString alloc] initWithBytes:in length:in_len encoding:NSUTF8StringEncoding];
+    if (!title) return 0;
+    __block uint8_t found = 0;
+    uint64_t start = tl_now_ms();
+    [pattern_of(text, len) enumerateMatchesInString:title options:NSMatchingReportProgress range:NSMakeRange(0, title.length)
+                                         usingBlock:^(NSTextCheckingResult *match, __unused NSMatchingFlags flags, BOOL *stop) {
+                                             if (match) found = 1;
+                                             if (match || tl_now_ms() - start > 50) *stop = YES;
+                                         }];
+    return found;
+}
+
 void tl_exec(const uint8_t *text, size_t len) {
     NSString *line = [[NSString alloc] initWithBytes:text length:len encoding:NSUTF8StringEncoding];
     if (!line) return;
