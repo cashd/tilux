@@ -1,0 +1,351 @@
+namespace core
+
+// Moves an AeroSpace file, or a `tilux.toml` from when Tilux still used that format, over to Tilux's own. This
+// happens once, when Tilux has no config file yet. The old file is only read.
+
+/// A config file made from an older one.
+pub struct Moved {
+    pub text: str
+    /// What Tilux has no setting for, in words for the person.
+    pub skipped: Vec<str>
+}
+
+/// `from` is the path to name in the new file. `trusted` is false when another user could have changed the
+/// old file, and then its shell commands stay off.
+pub fn move_aerospace(text: str, from: str, trusted: bool) -> Moved fails { BadConfig } {
+    let doc = toml.parse(text) catch { e => fail BadConfig { why: "line ${e.line}: ${e.msg}" } }
+    let general = ""
+    let layout = ""
+    let gaps = ""
+    let border = ""
+    let keys = ""
+    let rules = ""
+    let skipped: Vec<str> = []
+    let entries: Vec<toml.Entry> = if doc is .Table(list) { list.clone() } else { [] }
+    for e in entries {
+        match e.key {
+            "enable-normalization-flatten-containers" => if e.value is .Bool(false) { layout.push("flatten = false\n") },
+            "enable-normalization-opposite-orientation-for-nested-containers" => if e.value is .Bool(false) {
+                layout.push("alternate = false\n")
+            },
+            "allow-exec" => if e.value is .Bool(true) {
+                if trusted { general.push("allow-run = true\n") } else {
+                    skipped.push("allow-exec: another user could change the old file or a folder above it")
+                }
+            },
+            "accordion-padding" => if number(e.value) is .Some(n) { layout.push("accordion-peek = ${size_text(n)}\n") },
+            "default-root-container-layout" => if e.value is .Str("accordion") { layout.push("style = \"accordion\"\n") },
+            "default-root-container-orientation" => match e.value {
+                .Str("horizontal") => layout.push("direction = \"row\"\n"),
+                .Str("vertical") => layout.push("direction = \"column\"\n"),
+                _ => {},
+            },
+            "gaps" => gaps = moved_gaps(e.value),
+            "border" => border = moved_border(e.value),
+            "mode" => keys = moved_modes(e.value, mut skipped),
+            "on-window-detected" => rules = moved_rules(e.value, mut skipped),
+            "on-focused-monitor-changed" => {
+                let follows = false
+                for line in strings(.Some(e.value.clone())) {
+                    if line.starts_with("move-mouse monitor-") {
+                        follows = true
+                    } else {
+                        skipped.push("on-focused-monitor-changed: '$line' is not supported")
+                    }
+                }
+                if follows { general.push("pointer-follows-display = true\n") }
+            },
+            "after-startup-command" => {
+                let list = moved_commands(e.value, mut skipped)
+                if !list.is_empty() { general.push("on-start = ${list_text(list)}\n") }
+            },
+            "key-mapping" => if (e.value.get_str("preset") ?? "qwerty") != "qwerty" {
+                skipped.push("key-mapping: only the qwerty preset is supported")
+            },
+            "start-at-login" => if e.value is .Bool(true) {
+                skipped.push("start-at-login: use Open at login in Settings")
+            },
+            "config-version" => {},
+            // Nothing is lost when it was off or empty.
+            _ => if !is_off(e.value) { skipped.push("${e.key} is not supported") },
+        }
+    }
+    let out = "# Tilux settings, moved over from $from. Tilux does not read that file any more.\n"
+    for s in skipped { out.push("# Left out: ${s.replace("\n", " ").replace("\r", " ")}\n") }
+    if !general.is_empty() { out.push("\n[general]\n$general") }
+    if !layout.is_empty() { out.push("\n[layout]\n$layout") }
+    out.push(gaps)
+    out.push(border)
+    out.push(keys)
+    out.push(rules)
+    let _ = parse_config(out)?
+    Moved { text: out, skipped }
+}
+
+priv fn is_off(v: toml.Value) -> bool {
+    match v {
+        .Bool(on) => !on,
+        .Array(items) => items.is_empty(),
+        _ => false,
+    }
+}
+
+priv fn size_text(v: f64) -> str { if v == v.to_i64().to_f64() { whole_text(v) } else { "$v" } }
+
+/// One command, or a list of them.
+priv fn list_text(list: Vec<str>) -> str {
+    if list.len() == 1 { return quoted(list[0]) }
+    let out = "["
+    for i in 0..list.len() {
+        if i > 0 { out.push(", ") }
+        out.push(quoted(list[i]))
+    }
+    out.push("]")
+    out
+}
+
+/// A TOML key, in quotes only where it needs them.
+priv fn key_text(name: str) -> str {
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        let plain = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_'
+        if !plain { return quoted(name) }
+    }
+    if name.is_empty() { quoted(name) } else { name.clone() }
+}
+
+/// One size per side, for one display. A side without a rule for that display is `.None`.
+priv fn moved_sizes(sizes: Vec<Option<f64>>) -> str {
+    let out = ""
+    for group in [("windows", 0u64, 2u64), ("edges", 2u64, 6u64)] {
+        let same = sizes[group.1] is .Some(_)
+        for i in group.1..group.2 { if sizes[i] != sizes[group.1] { same = false } }
+        for i in group.1..group.2 {
+            if same && i > group.1 { break }
+            if sizes[i] is .Some(n) { out.push("${if same { group.0 } else { SIDES[i] }} = ${size_text(n)}\n") }
+        }
+    }
+    out
+}
+
+priv fn moved_gaps(v: toml.Value) -> str {
+    let inner = v.get("inner") ?? toml.Value.Table([])
+    let outer = v.get("outer") ?? toml.Value.Table([])
+    // In the order of `SIDES`.
+    let rules = [
+        aerospace_gap(inner.get("horizontal")), aerospace_gap(inner.get("vertical")), aerospace_gap(outer.get("left")),
+        aerospace_gap(outer.get("top")), aerospace_gap(outer.get("right")), aerospace_gap(outer.get("bottom")),
+    ]
+    let base: Vec<Option<f64>> = []
+    let names: Vec<str> = []
+    for g in rules {
+        base.push(.Some(g.fallback))
+        for r in g.monitors { if !names.contains(r.0) { names.push(r.0.clone()) } }
+    }
+    let out = "\n[gaps]\n${moved_sizes(base)}"
+    for name in names {
+        let sizes: Vec<Option<f64>> = []
+        for g in rules {
+            let size: Option<f64> = .None
+            for r in g.monitors { if r.0 == name && size is .None { size = .Some(r.1) } }
+            sizes.push(size)
+        }
+        out.push("\n[gaps.${key_text(name)}]\n${moved_sizes(sizes)}")
+    }
+    out
+}
+
+priv fn aerospace_gap(v: Option<toml.Value>) -> GapRule {
+    let .Some(value) = v else { return same(0.0) }
+    let .Array(items) = value else { return same(number(value) ?? 0.0) }
+    let rule = same(0.0)
+    for item in items {
+        match item.get("monitor") {
+            .Some(.Table(entries)) => {
+                for e in entries { rule.monitors.push((e.key.clone(), number(e.value) ?? 0.0)) }
+            },
+            _ => rule.fallback = number(item) ?? 0.0,
+        }
+    }
+    rule
+}
+
+/// Only `tilux.toml` has this section, and it is the same now.
+priv fn moved_border(v: toml.Value) -> str {
+    let out = "\n[border]\n"
+    let .Table(entries) = v else { return "" }
+    for e in entries {
+        match e.value {
+            .Bool(b) => out.push("${key_text(e.key)} = $b\n"),
+            .Str(s) => out.push("${key_text(e.key)} = ${quoted(s)}\n"),
+            _ => if number(e.value) is .Some(n) { out.push("${key_text(e.key)} = ${size_text(n)}\n") },
+        }
+    }
+    out
+}
+
+priv fn moved_modes(v: toml.Value, mut skipped: Vec<str>) -> str {
+    let out = ""
+    let .Table(modes) = v else { return out }
+    for m in modes {
+        out.push(if m.key == "main" { "\n[keys]\n" } else { "\n[modes.${key_text(m.key)}]\n" })
+        let .Some(.Table(entries)) = m.value.get("binding") else { continue }
+        for e in entries {
+            let list = moved_commands(e.value, mut skipped)
+            if parse_chord(e.key) is .None {
+                skipped.push("${e.key}: unknown key")
+            } else if !list.is_empty() {
+                out.push("${key_text(e.key)} = ${list_text(list)}\n")
+            }
+        }
+    }
+    out
+}
+
+priv fn moved_commands(v: toml.Value, mut skipped: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    for text in strings(.Some(v.clone())) {
+        match try aerospace_command(text) {
+            .Ok(cmd) => out.push(cmd.text()),
+            .Err(e) => skipped.push(e.why.clone()),
+        }
+    }
+    out
+}
+
+priv fn moved_rules(v: toml.Value, mut skipped: Vec<str>) -> str {
+    let out = ""
+    let .Array(items) = v else { return out }
+    for item in items {
+        let rule = ""
+        let broken = false
+        if item.get("if") is .Some(.Table(conditions)) {
+            for e in conditions {
+                let name = match e.key {
+                    "app-id" => "app",
+                    "app-name-regex-substring" => "app-name",
+                    "window-title-regex-substring" => "title",
+                    _ => "",
+                }
+                if e.value is .Str(s) && !name.is_empty() {
+                    if name != "app" && (try pattern(s)) is .Err(why) {
+                        skipped.push("a window rule, because of its ${why.why}")
+                        broken = true
+                    }
+                    rule.push("$name = ${quoted(s)}\n")
+                } else {
+                    skipped.push("on-window-detected: the condition ${e.key} is not supported")
+                }
+            }
+        }
+        // Without its condition the rule would match every window.
+        if broken { continue }
+        let float = ""
+        let workspace = ""
+        for text in strings(item.get("run")) {
+            match try aerospace_command(text) {
+                .Ok(.Layout(words)) if words[0] == .Floating => float = "float = true\n",
+                .Ok(.Layout(words)) if words[0] == .Tiling => float = "float = false\n",
+                .Ok(.MoveToWorkspace { name, follow: _ }) => workspace = "workspace = ${quoted(name)}\n",
+                .Ok(_) => skipped.push("on-window-detected: '$text' does nothing in a window rule"),
+                .Err(e) => skipped.push(e.why.clone()),
+            }
+        }
+        if float.is_empty() && workspace.is_empty() { continue }
+        out.push("\n[[rules]]\n$rule$float$workspace")
+    }
+    out
+}
+
+/// Parses one command, written the way AeroSpace writes it.
+priv fn aerospace_command(text: str) -> Command fails { BadCommand } {
+    let line = text.trim()
+    if line.starts_with("exec-and-forget ") {
+        return .Exec(line[16..].trim().clone())
+    }
+    let words: Vec<str> = []
+    let flags: Vec<str> = []
+    for word in line.split(" ") {
+        if word.is_empty() { continue }
+        if word.starts_with("--") { flags.push(word.clone()) } else { words.push(word.clone()) }
+    }
+    if words.is_empty() { return bad(line, "no command")? }
+    let allowed: Vec<str> = match words[0] {
+        "fullscreen" => ["--no-outer-gaps"],
+        "move-node-to-workspace" => ["--focus-follows-window"],
+        "move-workspace-to-monitor" => ["--wrap-around"],
+        _ => [],
+    }
+    for flag in flags {
+        if !allowed.contains(flag) { return bad(line, "option $flag is not supported")? }
+    }
+    let arg = if words.len() > 1 { words[1].clone() } else { "" }
+    match words[0] {
+        "focus" => .Focus(parse_dir(line, arg)?),
+        "move" => .Move(parse_dir(line, arg)?),
+        "join-with" => .JoinWith(parse_dir(line, arg)?),
+        "layout" => {
+            let list: Vec<LayoutWord> = []
+            for i in 1..words.len() { list.push(aerospace_layout(line, words[i])?) }
+            if list.is_empty() { return bad(line, "name at least one layout")? }
+            .Layout(move list)
+        },
+        "fullscreen" => .Fullscreen { cover_gaps: !flags.is_empty() },
+        "resize" => {
+            let axis: Option<Axis> = match arg {
+                "smart" => .None,
+                "width" => .Some(.Horizontal),
+                "height" => .Some(.Vertical),
+                _ => bad(line, "expected smart, width or height")?,
+            }
+            let amount = if words.len() > 2 { words[2].clone() } else { "" }
+            if !amount.starts_with("+") && !amount.starts_with("-") {
+                return bad(line, "expected an amount such as +50 or -50")?
+            }
+            let size = std.num.parse_i64(amount[1..]) catch { _ => bad(line, "bad amount")? }
+            .Resize { axis, delta: if amount.starts_with("-") { 0 - size } else { size } }
+        },
+        "balance-sizes" => .BalanceSizes,
+        "flatten-workspace-tree" => .FlattenTree,
+        "workspace" => .Workspace(need(line, arg)?),
+        "workspace-back-and-forth" => .WorkspaceBackAndForth,
+        "move-node-to-workspace" => .MoveToWorkspace { name: need(line, arg)?, follow: !flags.is_empty() },
+        "move-workspace-to-monitor" => match arg {
+            "next" => .MoveWorkspaceToMonitor { forward: true, wrap: !flags.is_empty() },
+            "prev" => .MoveWorkspaceToMonitor { forward: false, wrap: !flags.is_empty() },
+            _ => bad(line, "expected next or prev")?,
+        },
+        "mode" => .SwitchMode(need(line, arg)?),
+        "reload-config" => .ReloadConfig,
+        "close-all-windows-but-current" => .CloseOthers,
+        "close" => .Close,
+        "volume" => match arg {
+            "up" => .SetVolume(.Up),
+            "down" => .SetVolume(.Down),
+            "mute-toggle" => .SetVolume(.ToggleMute),
+            "set" => {
+                let level = std.num.parse_i64(if words.len() > 2 { words[2] } else { "" }) catch { _ => bad(line, "bad level")? }
+                .SetVolume(.Set(level))
+            },
+            _ => bad(line, "expected up, down, mute-toggle or set")?,
+        },
+        "move-mouse" => match arg {
+            "monitor-lazy-center" => .MoveMouse { monitor: true, lazy: true },
+            "monitor-force-center" => .MoveMouse { monitor: true, lazy: false },
+            "window-lazy-center" => .MoveMouse { monitor: false, lazy: true },
+            "window-force-center" => .MoveMouse { monitor: false, lazy: false },
+            _ => bad(line, "unknown target")?,
+        },
+        _ => bad(line, "unknown command")?,
+    }
+}
+
+priv fn aerospace_layout(line: str, word: str) -> LayoutWord fails { BadCommand } {
+    match word {
+        "horizontal" => .Horizontal,
+        "vertical" => .Vertical,
+        "tiling" => .Tiling,
+        "row" | "column" | "tiled" => bad(line, "unknown layout $word")?,
+        _ => parse_layout(line, word)?,
+    }
+}

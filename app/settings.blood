@@ -3,8 +3,6 @@ namespace tilux
 /// The config file in use, and what the settings window needs to change it.
 priv struct Source {
     path: str
-    /// Where changes go. An AeroSpace file is never written: the first change copies it here.
-    own: str
     /// Earlier texts of the file, newest last.
     undo: Vec<str>
     /// What the last change left in the file. Undo stops when something else has edited it since.
@@ -13,8 +11,8 @@ priv struct Source {
     taken: Vec<core.Chord>
 }
 
-priv fn source_of(path: str, own: str) -> Source {
-    Source { path: path.clone(), own: own.clone(), undo: [], written: "", taken: [] }
+priv fn source_of(path: str) -> Source {
+    Source { path: path.clone(), undo: [], written: "", taken: [] }
 }
 
 /// Sends the current settings to the window.
@@ -25,24 +23,20 @@ priv fn show_settings(s: Source, config: core.Config) needs { Mac, std.sys.Fs } 
             ""
         } }
     } else { "" }
-    let first = if s.path == s.own { "1" } else { "0" }
     let undo = if s.undo.is_empty() { "0" } else { "1" }
-    Mac.settings("file\t${s.path}\t$first\t$undo\n${core.settings_model(text, config, monitors(), s.taken)}")
+    Mac.settings("file\t${s.path}\t$undo\n${core.settings_model(text, config, monitors(), s.taken)}")
 }
 
 /// Makes one change in the file. Returns whether the file is different now, and tells the person when
 /// it could not be done.
 priv fn change(mut s: Source, op: str) -> bool needs { Mac, std.sys.Fs } {
-    // The person may have written their own file since the start.
-    if s.path != s.own && (std.sys.Fs.exists(s.own) ?? false) {
-        s.path = s.own.clone()
-        Mac.settings_note("Tilux has its own config file now, so it uses that one. Try again.")
-        return true
-    }
-    let text = std.sys.Fs.read_text(s.path) catch { std.sys.IoError { .. } | std.Malformed => {
-        Mac.settings_note("The config file can't be read.")
-        return false
-    } }
+    // The first change writes the file when there is none yet.
+    let text = if std.sys.Fs.exists(s.path) ?? true {
+        std.sys.Fs.read_text(s.path) catch { std.sys.IoError { .. } | std.Malformed => {
+            Mac.settings_note("The config file can't be read.")
+            return false
+        } }
+    } else { "" }
     let undoing = op == "undo"
     if undoing && (s.undo.is_empty() || text != s.written) {
         if !s.undo.is_empty() { Mac.settings_note("The file was changed somewhere else, so there is nothing safe to undo.") }
@@ -56,13 +50,12 @@ priv fn change(mut s: Source, op: str) -> bool needs { Mac, std.sys.Fs } {
         } }
     }
     if next == text { return false }
-    if (try save(s.own, next)).is_err() {
-        Mac.settings_note("The change could not be saved to ${s.own}.")
+    if (try save(s.path, next)).is_err() {
+        Mac.settings_note("The change could not be saved to ${s.path}.")
         return false
     }
     if undoing { s.undo.truncate(s.undo.len() - 1) } else { s.undo.push(text) }
     s.written = next
-    s.path = s.own.clone()
     true
 }
 

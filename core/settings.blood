@@ -7,8 +7,6 @@ pub struct BadEdit { pub why: str }
 
 priv fn no<T>(why: str) -> T fails { BadEdit } { fail BadEdit { why: why.clone() } }
 
-const FOLLOW: str = "move-mouse monitor-lazy-center"
-
 // ---- What a command is called
 
 /// Where a command is listed. Commands with a `column` share a table with one line per `line`.
@@ -25,15 +23,6 @@ priv fn plain(group: str, title: str) -> Label {
 
 priv fn cell(group: str, title: str, column: str, line: str) -> Label {
     Label { group: group.clone(), title: title.clone(), column: column.clone(), line: line.clone() }
-}
-
-priv fn side(d: Dir) -> str {
-    match d {
-        .Left => "left",
-        .Down => "down",
-        .Up => "up",
-        .Right => "right",
-    }
 }
 
 priv fn side_title(d: Dir) -> str {
@@ -56,9 +45,9 @@ const GROUPS: [str; 7] = [DIRECTIONS, WORKSPACES, LAYOUT, SIZE, SYSTEM, SOUND, S
 
 priv fn label_of(cmd: Command) -> Label {
     match cmd {
-        .Focus(d) => cell(DIRECTIONS, "Focus ${side(d)}", "Focus", side_title(d)),
-        .Move(d) => cell(DIRECTIONS, "Move window ${side(d)}", "Move", side_title(d)),
-        .JoinWith(d) => cell(DIRECTIONS, "Join with window ${side(d)}", "Join", side_title(d)),
+        .Focus(d) => cell(DIRECTIONS, "Focus ${d.word()}", "Focus", side_title(d)),
+        .Move(d) => cell(DIRECTIONS, "Move window ${d.word()}", "Move", side_title(d)),
+        .JoinWith(d) => cell(DIRECTIONS, "Join with window ${d.word()}", "Join", side_title(d)),
         .Workspace(n) => cell(WORKSPACES, "Go to workspace $n", "Go to", n),
         .MoveToWorkspace { name, follow } => if follow {
             plain(WORKSPACES, "Send window to workspace $name and follow")
@@ -126,10 +115,8 @@ priv fn layout_title(words: Vec<LayoutWord>) -> str {
 /// What the main mode offers even without a key.
 const OFFERED: [str; 23] = [
     "focus left", "focus down", "focus up", "focus right", "move left", "move down", "move up", "move right",
-    "join-with left", "join-with down", "join-with up", "join-with right", "workspace-back-and-forth",
-    "layout tiles horizontal vertical", "layout accordion horizontal vertical", "layout floating tiling",
-    "fullscreen", "flatten-workspace-tree", "resize smart -50", "resize smart +50", "balance-sizes",
-    "move-workspace-to-monitor --wrap-around next", "close",
+    "join left", "join down", "join up", "join right", "last-workspace", "tiles", "accordion", "float",
+    "fullscreen", "reset-layout", "shrink 50", "grow 50", "balance", "workspace-to-display next", "close",
 ]
 
 priv fn offered() -> Vec<str> {
@@ -137,7 +124,7 @@ priv fn offered() -> Vec<str> {
     for text in OFFERED { out.push(text.clone()) }
     for n in 1u64..10 {
         out.push("workspace $n")
-        out.push("move-node-to-workspace $n")
+        out.push("send $n")
     }
     out
 }
@@ -154,19 +141,6 @@ priv fn put(mut out: str, fields: Vec<str>) {
 
 priv fn yes(b: bool) -> str { if b { "1" } else { "0" } }
 
-/// The strings of a value that is one string or a list of them.
-priv fn strings(v: Option<toml.Value>) -> Vec<str> {
-    match v {
-        .Some(.Str(s)) => [s.clone()],
-        .Some(.Array(items)) => {
-            let out: Vec<str> = []
-            for item in items { if item is .Str(s) { out.push(s.clone()) } }
-            out
-        },
-        _ => [],
-    }
-}
-
 priv struct Line {
     key: str
     chord: Chord
@@ -174,9 +148,9 @@ priv struct Line {
     text: str
 }
 
-priv fn bindings(mode: toml.Value) -> Vec<Line> {
+priv fn bindings(keys: Option<toml.Value>) -> Vec<Line> {
     let out: Vec<Line> = []
-    let .Some(.Table(entries)) = mode.get("binding") else { return out }
+    let .Some(.Table(entries)) = keys else { return out }
     for e in entries {
         let .Some(chord) = parse_chord(e.key) else { continue }
         let parts = strings(.Some(e.value.clone()))
@@ -279,7 +253,7 @@ priv fn put_gaps(mut out: str, c: Config, displays: Vec<Monitor>) {
         let name = m.name.clone()
         for g in rules {
             for r in g.monitors {
-                if (r.0 == "main" && m.main) || (r.0 != "main" && m.name.contains(r.0)) { name = r.0.clone() }
+                if name == m.name && ((r.0 == "main" && m.main) || (r.0 != "main" && m.name.contains(r.0))) { name = r.0.clone() }
             }
         }
         if !names.contains(name) {
@@ -305,27 +279,17 @@ priv fn put_gaps(mut out: str, c: Config, displays: Vec<Monitor>) {
     put(mut out, fields)
 }
 
-priv fn one(words: Vec<LayoutWord>, word: LayoutWord) -> bool { words.len() == 1 && words[0] == word }
-
-/// `rule`: index in the file, app id, app name, window title, `tiling` or `floating` or nothing, workspace,
-/// other commands.
+/// `rule`: index in the file, app id, app name, window title, `tiled` or `floating` or nothing, workspace.
 priv fn put_rules(mut out: str, doc: toml.Value) {
-    let .Some(.Array(items)) = doc.get("on-window-detected") else { return }
+    let .Some(.Array(items)) = doc.get("rules") else { return }
     for i in 0..items.len() {
-        let cond = items[i].get("if") ?? toml.Value.Table([])
-        let layout = ""
-        let workspace = ""
-        let rest: Vec<str> = []
-        for text in strings(items[i].get("run")) {
-            match try parse_command(text) {
-                .Ok(.Layout(words)) if one(words, .Tiling) => layout = "tiling",
-                .Ok(.Layout(words)) if one(words, .Floating) => layout = "floating",
-                .Ok(.MoveToWorkspace { name, follow: _ }) => workspace = name.clone(),
-                _ => rest.push(text.clone()),
-            }
-        }
-        put(mut out, ["rule", "$i", cond.get_str("app-id") ?? "", cond.get_str("app-name-regex-substring") ?? "",
-            cond.get_str("window-title-regex-substring") ?? "", layout, workspace, std.text.join(rest, "; ")])
+        let .Ok(rule) = try read_rule(items[i]) else { continue }
+        put(mut out, ["rule", "$i", rule.app_id.clone(), items[i].get_str("app-name") ?? "", items[i].get_str("title") ?? "",
+            match rule.float {
+                .None => "",
+                .Some(true) => "floating",
+                .Some(false) => "tiled",
+            }, rule.workspace.clone()])
     }
 }
 
@@ -351,23 +315,14 @@ priv fn put_workspaces(mut out: str, c: Config) {
 pub fn settings_model(text: str, c: Config, displays: Vec<Monitor>, taken: Vec<Chord>) -> str {
     let doc = toml.parse(text) catch { toml.Error { .. } => toml.Value.Table([]) }
     let out = ""
-    let main = false
-    if doc.get("mode") is .Some(.Table(modes)) {
-        for m in modes {
-            if m.key == "main" {
-                put_mode(mut out, "main", bindings(m.value), taken)
-                main = true
-            }
-        }
-        if !main { put_mode(mut out, "main", [], taken) }
-        for m in modes { if m.key != "main" { put_mode(mut out, m.key, bindings(m.value), taken) } }
-    } else {
-        put_mode(mut out, "main", [], taken)
+    put_mode(mut out, "main", bindings(doc.get("keys")), taken)
+    if doc.get("modes") is .Some(.Table(modes)) {
+        for m in modes { if m.key != "main" { put_mode(mut out, m.key, bindings(.Some(m.value.clone())), taken) } }
     }
     put_gaps(mut out, c, displays)
     put_rules(mut out, doc)
     put_workspaces(mut out, c)
-    put(mut out, ["set", "accordion-padding", whole_text(c.accordion_padding)])
+    put(mut out, ["set", "layout.accordion-peek", whole_text(c.accordion_padding)])
     let border = doc.get("border") ?? toml.Value.Table([])
     put(mut out, ["set", "border.enabled", yes(c.border.on)])
     put(mut out, ["set", "border.style", match c.border.style {
@@ -377,16 +332,16 @@ pub fn settings_model(text: str, c: Config, displays: Vec<Monitor>, taken: Vec<C
     }])
     put(mut out, ["set", "border.width", "${c.border.width}"])
     put(mut out, ["set", "border.color", if c.border.color == 0 { "accent" } else { border.get_str("color") ?? "accent" }])
-    put(mut out, ["set", "default-root-container-layout", if c.root_mode == .Accordion { "accordion" } else { "tiles" }])
-    put(mut out, ["set", "default-root-container-orientation", match c.root_axis {
+    put(mut out, ["set", "layout.style", if c.root_mode == .Accordion { "accordion" } else { "tiles" }])
+    put(mut out, ["set", "layout.direction", match c.root_axis {
         .None => "auto",
-        .Some(.Horizontal) => "horizontal",
-        .Some(.Vertical) => "vertical",
+        .Some(.Horizontal) => "row",
+        .Some(.Vertical) => "column",
     }])
-    put(mut out, ["set", "enable-normalization-flatten-containers", yes(c.flatten)])
-    put(mut out, ["set", "enable-normalization-opposite-orientation-for-nested-containers", yes(c.alternate)])
-    put(mut out, ["set", "pointer-follows", yes(strings(doc.get("on-focused-monitor-changed")).contains(FOLLOW))])
-    put(mut out, ["set", "allow-exec", yes(c.allow_exec)])
+    put(mut out, ["set", "layout.flatten", yes(c.flatten)])
+    put(mut out, ["set", "layout.alternate", yes(c.alternate)])
+    put(mut out, ["set", "general.pointer-follows-display", yes(c.pointer_follows)])
+    put(mut out, ["set", "general.allow-run", yes(c.allow_exec)])
     for line in c.exec_lines() { put(mut out, ["exec", line.clone()]) }
     for w in c.warnings { put(mut out, ["warning", w.clone()]) }
     out
@@ -404,7 +359,24 @@ priv fn drop_path(text: str, path: str) -> str fails { BadEdit } {
     toml.delete_path(text, path) catch { _ => no("This is no longer in the config file.")? }
 }
 
-priv fn binding_path(mode: str, key: str) -> str { "mode.${quoted(mode)}.binding.${quoted(key)}" }
+/// Removes `path` when it is there. `path` is made of `parts`.
+priv fn drop_if_there(text: str, parts: Vec<str>) -> str fails { BadEdit } {
+    let at = toml.parse(text) catch { _ => no("The config file can't be read.")? }
+    let path = ""
+    for p in parts {
+        let .Some(next) = at.get(p) else { return text.clone() }
+        at = next
+        path.push(if path.is_empty() { quoted(p) } else { ".${quoted(p)}" })
+    }
+    drop_path(text, path)?
+}
+
+/// The section with the keys of a mode.
+priv fn keys_section(mode: str) -> Vec<str> { if mode == "main" { ["keys"] } else { ["modes", mode.clone()] } }
+
+priv fn binding_path(mode: str, key: str) -> str {
+    if mode == "main" { "keys.${quoted(key)}" } else { "modes.${quoted(mode)}.${quoted(key)}" }
+}
 
 /// The chord and its text, or a reason why it cannot be a shortcut in `mode`.
 priv fn new_key(mode: str, code: str, mods: str) -> (Chord, str) fails { BadEdit } {
@@ -428,10 +400,12 @@ priv fn number_of(text: str) -> u64 fails { BadEdit } {
 /// Removes what `chord` does in `mode`, except under the key `keep`.
 priv fn free_chord(text: str, mode: str, chord: Chord, keep: str) -> str fails { BadEdit } {
     let out = text.clone()
-    let doc = toml.parse(text) catch { toml.Error { .. } => return out }
-    let .Some(modes) = doc.get("mode") else { return out }
-    let .Some(m) = modes.get(mode) else { return out }
-    let .Some(.Table(entries)) = m.get("binding") else { return out }
+    let at = toml.parse(text) catch { toml.Error { .. } => return out }
+    for name in keys_section(mode) {
+        let .Some(next) = at.get(name) else { return out }
+        at = next
+    }
+    let .Table(entries) = at else { return out }
     for e in entries {
         if e.key == keep { continue }
         if parse_chord(e.key) is .Some(c) { if c == chord { out = drop_path(out, binding_path(mode, e.key))? } }
@@ -442,7 +416,8 @@ priv fn free_chord(text: str, mode: str, chord: Chord, keep: str) -> str fails {
 /// Gives a binding a new key where it stands, so its comment and its place in the file stay.
 priv fn rename_key(text: str, mode: str, old: str, new: str) -> str fails { BadEdit } {
     let doc = toml.parse_cst_bytes_with(text, .V1_1) catch { _ => no("The config file can't be read.")? }
-    let want: Vec<str> = ["mode", mode.clone(), "binding", old.clone()]
+    let want = keys_section(mode)
+    want.push(old.clone())
     for section in doc.sections {
         for item in section.items {
             let .Entry(entry) = item else { continue }
@@ -457,46 +432,28 @@ priv fn rename_key(text: str, mode: str, old: str, new: str) -> str fails { BadE
     no("This shortcut is no longer in the config file.")?
 }
 
-priv fn gap_text(g: GapRule) -> str {
-    if g.monitors.is_empty() { return whole_text(g.fallback) }
-    let out = "["
-    for r in g.monitors { out.push("{ monitor.${quoted(r.0)} = ${whole_text(r.1)} }, ") }
-    out.push("${whole_text(g.fallback)}]")
-    out
-}
-
-const SIDES: [str; 6] = ["inner.horizontal", "inner.vertical", "outer.left", "outer.top", "outer.right", "outer.bottom"]
-
-/// `where` is one side, `inner` or `outer`.
+/// `where_to` is one side, `windows` or `edges`. An empty `display` means every other display.
 priv fn set_gap(text: str, display: str, where_to: str, size: str) -> str fails { BadEdit } {
-    let value = std.num.min(number_of(size)?, 500u64).to_f64()
-    let c = parse_config(text) catch { e => no(e.why)? }
-    let rules = all_gaps(c)
+    let value = std.num.min(number_of(size)?, 500u64)
+    let (from, to) = sides_of(where_to)
+    if to == 0 { return no("Unknown gap '$where_to'.")? }
+    let section: Vec<str> = if display.is_empty() { ["gaps"] } else { ["gaps", display.clone()] }
     let out = text.clone()
-    let any = false
-    for i in 0..SIDES.len() {
-        if SIDES[i] != where_to && !SIDES[i].starts_with("$where_to.") { continue }
-        any = true
-        let g = rules[i].clone()
-        if display.is_empty() {
-            g.fallback = value
-        } else if g.has(display) {
-            for r in mut g.monitors { if r.0 == display { r.1 = value } }
-        } else {
-            // The first match wins, so a new display goes in front of a rule for the main one.
-            let list: Vec<(str, f64)> = [(display.clone(), value)]
-            for r in g.monitors { list.push(r.clone()) }
-            g.monitors = list
+    // One size for all of them replaces the sizes of single sides.
+    if to - from > 1 {
+        for i in from..to {
+            let side = section.clone()
+            side.push(SIDES[i].clone())
+            out = drop_if_there(out, side)?
         }
-        out = set(out, "gaps.${SIDES[i]}", gap_text(g))?
     }
-    if any { out } else { no("Unknown gap '$where_to'.")? }
+    let path = if display.is_empty() { "gaps.$where_to" } else { "gaps.${quoted(display)}.$where_to" }
+    set(out, path, "$value")?
 }
 
 priv fn set_scalar(text: str, name: str, value: str) -> str fails { BadEdit } {
-    let on = value == "1"
     match name {
-        "accordion-padding" => set(text, name, "${std.num.min(number_of(value)?, 500u64)}")?,
+        "layout.accordion-peek" => set(text, name, "${std.num.min(number_of(value)?, 500u64)}")?,
         "border.style" => {
             if value != "solid" && value != "glass" && value != "tinted-glass" { return no("Unknown border style '$value'.")? }
             // A good width for one style is a poor one for another, so each starts at its own.
@@ -515,67 +472,49 @@ priv fn set_scalar(text: str, name: str, value: str) -> str fails { BadEdit } {
         } else {
             no("'$value' is not a color.")?
         },
-        "default-root-container-layout" => if value == "tiles" || value == "accordion" {
+        "layout.style" => if value == "tiles" || value == "accordion" {
             set(text, name, quoted(value))?
         } else {
             no("Unknown layout '$value'.")?
         },
-        "default-root-container-orientation" => if value == "auto" || value == "horizontal" || value == "vertical" {
+        "layout.direction" => if value == "auto" || value == "row" || value == "column" {
             set(text, name, quoted(value))?
         } else {
             no("Unknown direction '$value'.")?
         },
         "border.enabled"
-        | "enable-normalization-flatten-containers"
-        | "enable-normalization-opposite-orientation-for-nested-containers"
-        | "allow-exec" => set(text, name, if on { "true" } else { "false" })?,
-        "pointer-follows" => {
-            let doc = toml.parse(text) catch { _ => no("The config file can't be read.")? }
-            let list = strings(doc.get("on-focused-monitor-changed"))
-            list.retain({ s => s != FOLLOW })
-            if on { list.push(FOLLOW.clone()) }
-            set(text, "on-focused-monitor-changed", list_text(list))?
-        },
+        | "layout.flatten"
+        | "layout.alternate"
+        | "general.pointer-follows-display"
+        | "general.allow-run" => set(text, name, if value == "1" { "true" } else { "false" })?,
         _ => no("Unknown setting '$name'.")?,
     }
 }
 
-priv fn list_text(list: Vec<str>) -> str {
-    if list.len() == 1 { return quoted(list[0]) }
-    let out = "["
-    for i in 0..list.len() {
-        if i > 0 { out.push(", ") }
-        out.push(quoted(list[i]))
-    }
-    out.push("]")
-    out
-}
-
-/// Replaces what a window rule says about tiling or the workspace, and keeps its other commands.
-priv fn set_rule(text: str, index: str, what: str, value: str) -> str fails { BadEdit } {
+/// Changes what a window rule says about tiling or the workspace. An empty value takes that out.
+priv fn set_rule(text: str, index: str, name: str, value: str) -> str fails { BadEdit } {
     let at = number_of(index)?
     let doc = toml.parse(text) catch { _ => no("The config file can't be read.")? }
-    let .Some(.Array(items)) = doc.get("on-window-detected") else { return no("This rule is no longer in the config file.")? }
+    let .Some(.Array(items)) = doc.get("rules") else { return no("This rule is no longer in the config file.")? }
     if at >= items.len() { return no("This rule is no longer in the config file.")? }
-    let list: Vec<str> = []
-    if what == "layout" && !value.is_empty() { list.push("layout $value") }
-    for line in strings(items[at].get("run")) {
-        let same = match try parse_command(line) {
-            .Ok(.Layout(words)) => what == "layout" && (one(words, .Tiling) || one(words, .Floating)),
-            .Ok(.MoveToWorkspace { name: _, follow: _ }) => what == "workspace",
-            _ => false,
-        }
-        if !same { list.push(line.clone()) }
+    if !value.is_empty() { return set(text, "rules[$at].$name", value)? }
+    if items[at].get(name) is .None { return text.clone() }
+    drop_path(text, "rules[$at].$name")?
+}
+
+priv fn float_value(layout: str) -> str fails { BadEdit } {
+    match layout {
+        "floating" => "true",
+        "tiled" => "false",
+        "" => "",
+        _ => no("Unknown layout '$layout'.")?,
     }
-    if what == "workspace" && !value.is_empty() { list.push("move-node-to-workspace $value") }
-    if list.is_empty() { list.push("layout tiling") }
-    set(text, "on-window-detected[$at].run", list_text(list))?
 }
 
 priv fn add_rule(text: str, app: str) -> str fails { BadEdit } {
     if app.is_empty() { return no("This app has no bundle identifier.")? }
     let gap = if text.is_empty() || text.ends_with("\n") { "" } else { "\n" }
-    "$text$gap\n[[on-window-detected]]\nif.app-id = ${quoted(app)}\nrun = 'layout floating'\n"
+    "$text$gap\n[[rules]]\napp = ${quoted(app)}\nfloat = true\n"
 }
 
 /// Makes one change to the text of a config file. `op` is the name of the change and its arguments,
@@ -598,9 +537,9 @@ pub fn edit_config(text: str, op: str) -> str fails { BadEdit } {
         "gap" => set_gap(text, f[1], f[2], f[3])?,
         "set" => set_scalar(text, f[1], f[2])?,
         "rule-add" => add_rule(text, f[1])?,
-        "rule-layout" => set_rule(text, f[1], "layout", f[2])?,
-        "rule-workspace" => set_rule(text, f[1], "workspace", f[2])?,
-        "rule-remove" => drop_path(text, "on-window-detected[${number_of(f[1])?}]")?,
+        "rule-layout" => set_rule(text, f[1], "float", float_value(f[2])?)?,
+        "rule-workspace" => set_rule(text, f[1], "workspace", if f[2].is_empty() { "" } else { quoted(f[2]) })?,
+        "rule-remove" => drop_path(text, "rules[${number_of(f[1])?}]")?,
         _ => no("Unknown change '${f[0]}'.")?,
     }
     let _ = parse_config(out) catch { e => no<Config>("That would break the config file: ${e.why}")? }

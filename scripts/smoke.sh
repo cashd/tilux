@@ -1,9 +1,9 @@
 #!/bin/sh
 # Runs Tilux against real windows: tiles two, switches workspace and back, then quits. Needs a
 # Mac that lets this shell use Accessibility, such as a GitHub runner. It takes
-# over every open window and replaces tilux.toml, so it refuses to run outside CI.
+# over every open window and replaces config.toml, so it refuses to run outside CI.
 set -eu
-[ "${CI:-}" = true ] || { echo "smoke.sh takes over every window and replaces tilux.toml, so it only runs in CI." >&2; exit 1; }
+[ "${CI:-}" = true ] || { echo "smoke.sh takes over every window and replaces config.toml, so it only runs in CI." >&2; exit 1; }
 cd "$(dirname "$0")/.."
 . scripts/app.env
 
@@ -12,13 +12,13 @@ cat > "$work/config.toml" <<'TOML'
 [border]
     enabled = true
 [gaps]
-    inner.horizontal = 12
-[mode.main.binding]
-    alt-1 = 'workspace 1'
-    alt-2 = 'workspace 2'
+    windows = 12
+[keys]
+    alt-1 = "workspace 1"
+    alt-2 = "workspace 2"
 TOML
 mkdir -p "$HOME/.config/tilux"
-cp "$work/config.toml" "$HOME/.config/tilux/tilux.toml"
+cp "$work/config.toml" "$HOME/.config/tilux/config.toml"
 
 positions() { osascript -e 'tell application "System Events" to get {position, size} of windows of process "TextEdit"'; }
 press() { osascript -e "tell application \"System Events\" to key code $1 using option down"; }

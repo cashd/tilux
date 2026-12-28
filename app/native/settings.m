@@ -29,7 +29,7 @@ static const CGFloat RowHeight = 44, TallRow = 60, CapHeight = 20;
 
 @interface TlModel : NSObject
 @property(copy) NSString *path;
-@property(assign) BOOL own, undo;
+@property(assign) BOOL undo;
 @property(strong) NSMutableArray<NSString *> *modes, *workspaces, *exec, *warnings;
 @property(strong) NSMutableArray<TlBinding *> *bindings;
 /// Name in the file, title, then the six sizes.
@@ -53,10 +53,9 @@ static TlModel *parse_model(NSString *text) {
     for (NSString *line in [text componentsSeparatedByString:@"\n"]) {
         NSArray<NSString *> *f = [line componentsSeparatedByString:@"\t"];
         NSString *kind = f[0];
-        if ([kind isEqual:@"file"] && f.count == 4) {
+        if ([kind isEqual:@"file"] && f.count == 3) {
             m.path = f[1];
-            m.own = f[2].intValue;
-            m.undo = f[3].intValue;
+            m.undo = f[2].intValue;
         } else if ([kind isEqual:@"mode"] && f.count == 2) {
             [m.modes addObject:f[1]];
         } else if ([kind isEqual:@"key"] && f.count == 12) {
@@ -75,7 +74,7 @@ static TlModel *parse_model(NSString *text) {
             [m.bindings addObject:b];
         } else if ([kind isEqual:@"gap"] && f.count == 9) {
             [m.gaps addObject:[[f subarrayWithRange:NSMakeRange(1, 8)] mutableCopy]];
-        } else if ([kind isEqual:@"rule"] && f.count == 8) {
+        } else if ([kind isEqual:@"rule"] && f.count == 7) {
             [m.rules addObject:f];
         } else if ([kind isEqual:@"workspaces"]) {
             [m.workspaces addObjectsFromArray:[f subarrayWithRange:NSMakeRange(1, f.count - 1)]];
@@ -722,7 +721,7 @@ static NSArray<NSView *> *table(NSArray<TlBinding *> *cells, NSMutableArray<TlBi
 static NSView *custom_row(void) {
     TlFlat *view = [[TlFlat alloc] initWithFrame:NSMakeRect(0, 0, CardWidth, RowHeight + 4)];
     NSTextField *field = [NSTextField textFieldWithString:@""];
-    field.placeholderString = @"Any AeroSpace command, such as  layout floating";
+    field.placeholderString = @"Any command, such as  grow width 50";
     field.font = [NSFont monospacedSystemFontOfSize:12 weight:NSFontWeightRegular];
     field.bezelStyle = NSTextFieldRoundedBezel;
     [field sizeToFit];
@@ -775,7 +774,7 @@ static void page_shortcuts(void) {
         NSMutableArray<NSView *> *rows = [NSMutableArray new];
         if (cells.count) [rows addObjectsFromArray:table(cells, rest)];
         for (TlBinding *b in rest) [rows addObject:binding_row(b)];
-        BOOL off = [group isEqual:@"Shell commands"] && !model.values[@"allow-exec"].intValue;
+        BOOL off = [group isEqual:@"Shell commands"] && !model.values[@"general.allow-run"].intValue;
         heading(group, off ? text(@"Off. Turn them on in General.", 12, NSFontWeightRegular, TextMuted) : nil);
         card(rows);
     }
@@ -819,12 +818,13 @@ static void page_layout(void) {
     NSMutableArray *rows = [NSMutableArray arrayWithObject:picture];
     if (each) {
         [rows addObjectsFromArray:@[
-            row(@"Between columns", nil, size(@"inner.horizontal", @[@2])), row(@"Between rows", nil, size(@"inner.vertical", @[@3])),
-            row(@"Left edge", nil, size(@"outer.left", @[@4])), row(@"Top edge", nil, size(@"outer.top", @[@5])),
-            row(@"Right edge", nil, size(@"outer.right", @[@6])), row(@"Bottom edge", nil, size(@"outer.bottom", @[@7]))
+            row(@"Between columns", nil, size(@"columns", @[@2])), row(@"Between rows", nil, size(@"rows", @[@3])),
+            row(@"Left edge", nil, size(@"left", @[@4])), row(@"Top edge", nil, size(@"top", @[@5])), row(@"Right edge", nil, size(@"right", @[@6])),
+            row(@"Bottom edge", nil, size(@"bottom", @[@7]))
         ]];
     } else {
-        [rows addObjectsFromArray:@[row(@"Between windows", nil, size(@"inner", @[@2, @3])), row(@"Around the edges", nil, size(@"outer", @[@4, @5, @6, @7]))]];
+        [rows
+            addObjectsFromArray:@[row(@"Between windows", nil, size(@"windows", @[@2, @3])), row(@"Around the edges", nil, size(@"edges", @[@4, @5, @6, @7]))]];
     }
     NSSwitch *sides = [NSSwitch new];
     sides.controlSize = NSControlSizeSmall;
@@ -858,18 +858,18 @@ static void page_layout(void) {
 
     heading(@"New workspaces", nil);
     card(@[
-        row(@"Arrange windows as", nil, setting_choice(@"default-root-container-layout", @[@"Tiles", @"Accordion"], @[@"tiles", @"accordion"])),
+        row(@"Arrange windows as", nil, setting_choice(@"layout.style", @[@"Tiles", @"Accordion"], @[@"tiles", @"accordion"])),
         row(@"Direction", @"Automatic follows the shape of the display",
-            setting_choice(@"default-root-container-orientation", @[@"Automatic", @"Row", @"Column"], @[@"auto", @"horizontal", @"vertical"])),
+            setting_choice(@"layout.direction", @[@"Automatic", @"Row", @"Column"], @[@"auto", @"row", @"column"])),
         row(@"Accordion peek", @"How much of the next window shows at the side",
-            slider(model.values[@"accordion-padding"].doubleValue, 0, 120, nil, ^(NSString *now) { send_change(@[@"set", @"accordion-padding", now]); }))
+            slider(
+                model.values[@"layout.accordion-peek"].doubleValue, 0, 120, nil, ^(NSString *now) { send_change(@[@"set", @"layout.accordion-peek", now]); }))
     ]);
 
     heading(@"Tidying up", nil);
     card(@[
-        row(@"Remove containers with one window", @"Keeps the layout free of empty nesting", toggle(@"enable-normalization-flatten-containers")),
-        row(@"Alternate rows and columns", @"A container inside a row becomes a column, and the other way round",
-            toggle(@"enable-normalization-opposite-orientation-for-nested-containers"))
+        row(@"Remove containers with one window", @"Keeps the layout free of empty nesting", toggle(@"layout.flatten")),
+        row(@"Alternate rows and columns", @"A container inside a row becomes a column, and the other way round", toggle(@"layout.alternate"))
     ]);
 }
 
@@ -884,7 +884,7 @@ static NSURL *app_named(NSString *name) {
 }
 
 static NSView *app_row(NSArray<NSString *> *rule) {
-    NSString *index = rule[1], *app = rule[2], *named = rule[3], *titled = rule[4], *layout = rule[5], *workspace = rule[6], *others = rule[7];
+    NSString *index = rule[1], *app = rule[2], *named = rule[3], *titled = rule[4], *layout = rule[5], *workspace = rule[6];
     TlFlat *view = [[TlFlat alloc] initWithFrame:NSMakeRect(0, 0, CardWidth, TallRow)];
     NSURL *url = app.length ? [NSWorkspace.sharedWorkspace URLForApplicationWithBundleIdentifier:app] : app_named(named);
     NSString *title = named.length ? named : @"Any app";
@@ -897,7 +897,6 @@ static NSView *app_row(NSArray<NSString *> *rule) {
 
     NSMutableArray *facts = [NSMutableArray new];
     if (titled.length) [facts addObject:[NSString stringWithFormat:@"Title matches %@", titled]];
-    if (others.length) [facts addObject:[@"Also runs " stringByAppendingString:others]];
     if (!facts.count) [facts addObject:app.length ? url ? app : @"Not installed" : named.length ? @"Matches the app's name" : @"Every new window"];
     NSTextField *name = text(title, 13, NSFontWeightMedium, TextBase), *more = text([facts componentsJoinedByString:@". "], 12, NSFontWeightRegular, TextMuted);
     for (NSTextField *f in @[name, more])
@@ -938,7 +937,7 @@ static NSView *app_row(NSArray<NSString *> *rule) {
     NSPopUpButton *how = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
     [how addItemsWithTitles:@[@"Tiled", @"Floating"]];
     [how selectItemAtIndex:[layout isEqual:@"floating"] ? 1 : 0];
-    on(how, ^(NSPopUpButton *sender) { send_change(@[@"rule-layout", index, sender.indexOfSelectedItem ? @"floating" : @"tiling"]); });
+    on(how, ^(NSPopUpButton *sender) { send_change(@[@"rule-layout", index, sender.indexOfSelectedItem ? @"floating" : @"tiled"]); });
     how.accessibilityLabel = [title stringByAppendingString:@" layout"];
     [how sizeToFit];
     [how setFrameSize:NSMakeSize(102, NSHeight(how.frame))];
@@ -986,14 +985,14 @@ static void page_apps(void) {
     NSMutableArray *rows = [NSMutableArray new];
     for (NSArray *rule in model.rules) [rows addObject:app_row(rule)];
     card(rows);
-    note(@"If more than one rule fits a window, all of them run from top to bottom.");
+    note(@"If more than one rule fits a window, the lowest one counts.");
 }
 
 static NSView *shell_switch(void) {
-    NSSwitch *s = toggle(@"allow-exec");
+    NSSwitch *s = toggle(@"general.allow-run");
     return on(s, ^(NSSwitch *sender) {
         if (sender.state == NSControlStateValueOff) {
-            send_change(@[@"set", @"allow-exec", @"0"]);
+            send_change(@[@"set", @"general.allow-run", @"0"]);
             return;
         }
         NSAlert *alert = [NSAlert new];
@@ -1003,7 +1002,7 @@ static NSView *shell_switch(void) {
         [alert addButtonWithTitle:@"Cancel"];
         [alert addButtonWithTitle:@"Allow"];
         [alert beginSheetModalForWindow:window completionHandler:^(NSModalResponse answer) {
-            if (answer == NSAlertSecondButtonReturn) send_change(@[@"set", @"allow-exec", @"1"]);
+            if (answer == NSAlertSecondButtonReturn) send_change(@[@"set", @"general.allow-run", @"1"]);
             else sender.state = NSControlStateValueOff;
         }];
     });
@@ -1023,11 +1022,8 @@ static void page_general(void) {
     card(@[
         row(@"Config file", model.path.stringByAbbreviatingWithTildeInPath, pair), row(@"Open at login", nil, tl_login_switch(^(NSString *why) {
             show_toast(why, nil, nil);
-        })), row(@"Pointer follows the display in focus", nil, toggle(@"pointer-follows"))
+        })), row(@"Pointer follows the display in focus", nil, toggle(@"general.pointer-follows-display"))
     ]);
-    if (!model.own)
-        note(@"This is your AeroSpace file, and Tilux never changes it. Your first change here makes a copy at "
-             @"~/.config/tilux/tilux.toml, and Tilux uses that from then on.");
 
     heading(@"Shell commands", nil);
     NSMutableArray *rows = [NSMutableArray arrayWithObject:row(@"Allow shell commands", @"They run with Tilux's access to your Mac", shell_switch())];
