@@ -1,7 +1,7 @@
 # Tilux
 
-A tiling window manager for macOS, written in [Blood](https://github.com/anomalyco/blood). It reads an
-AeroSpace config file and aims to make a workspace switch one visible step.
+A tiling window manager for macOS, written in [Blood](https://github.com/anomalyco/blood). It aims to make a
+workspace switch one visible step, and moves your settings over from AeroSpace.
 
 > Early version. Blood itself is pre-alpha.
 
@@ -15,18 +15,15 @@ open ~/Applications/Tilux.app
 ```
 
 The first start opens a short guided setup. It opens the page where macOS gives access, goes on by itself once
-Tilux has it, and ends with a first workspace switch. Your AeroSpace shortcuts are kept. Without an AeroSpace file it
-writes a small set of new ones to `tilux.toml`. No window moves before you click Start. Setup also opens when Tilux
+Tilux has it, and ends with a first workspace switch. Your AeroSpace shortcuts are moved over. Without an AeroSpace file it
+writes a small set of new ones. No window moves before you click Start. Setup also opens when Tilux
 has lost its access or AeroSpace is still running, and with `tilux --setup`.
 
 Tilux needs access to move other apps' windows. On macOS 27.3 and later that is Privacy & Security >
 System & App Protection Override, on macOS 27.0 to 27.2 Device Control and Data Access, and before that Accessibility.
 If you allow only some apps there, Tilux arranges only those.
 
-`tilux --check` lists the settings in your config file that Tilux would skip.
-
-Tilux reads `~/.config/tilux/tilux.toml`, or `~/.aerospace.toml` when that does not exist. The menu bar shows
-the focused workspace. Click it for a Liquid Glass panel with every workspace in use. Quitting from there puts hidden windows back on screen.
+The menu bar shows the focused workspace. Click it for a Liquid Glass panel with every workspace in use. Quitting from there puts hidden windows back on screen.
 
 ## Access
 
@@ -36,9 +33,29 @@ It does not read what is inside windows, and it has no code that goes online.
 
 ## Settings
 
-Click the menu bar item and choose **Settings** to change shortcuts, gaps and app rules. `tilux --settings` opens
-the same window without managing any windows. Changes go to `tilux.toml`. The first one copies `~/.aerospace.toml`
-there, and the AeroSpace file itself is never written.
+Click the menu bar item and choose **Settings** to change shortcuts, gaps, app rules and the border around the focused
+window. `tilux --settings` opens the same window without managing any windows.
+
+Everything is in one small file, `~/.config/tilux/config.toml`:
+
+```toml
+[gaps]
+windows = 8
+edges = 8
+
+[keys]
+alt-h = "focus left"
+alt-1 = "workspace 1"
+alt-shift-1 = "send 1"
+
+[[rules]]
+app = "com.apple.finder"
+float = true
+```
+
+[docs/config.md](docs/config.md) lists every setting and command. `tilux --check` names the lines that Tilux would skip.
+
+If you come from AeroSpace, the first start makes this file from your `~/.aerospace.toml`, which stays as it is.
 
 ## Remembering workspaces
 
@@ -48,31 +65,11 @@ last, unless a window rule in the config says otherwise. The file holds app ids 
 
 ## Border
 
-Tilux can draw a border around the focused window. It is off until you turn it on in **Settings… > Layout**, or in
-`tilux.toml`:
-
-```toml
-[border]
-    enabled = true
-    style = 'solid'    # or 'glass' or 'tinted-glass'
-    width = 2          # points, up to 20; glass starts at 6
-    color = 'accent'   # or a color such as '#7aa2f7'; plain glass has none
-```
-
-The border has the same corners as its window, lies outside it and ignores the mouse. It covers the edge of a
-neighbour when the gaps are smaller than its width. AeroSpace does not know this section, so do not add it to
-`~/.aerospace.toml`.
+The border around the focused window is off until you turn it on in **Settings > Layout**. It has the same corners as its
+window, lies outside it and ignores the mouse. It covers the edge of a neighbour when the gaps are smaller than its width.
 
 The glass styles use Apple's Liquid Glass. A hollow shape and glass that stays lit around another
 app's window are not in Apple's public interface. On a Mac without them, Tilux draws the solid border.
-
-## Shell commands
-
-`exec-and-forget` is off, because macOS treats what it starts as Tilux, with Tilux's access. To turn it on,
-put `allow-exec = true` at the top of `tilux.toml`. AeroSpace does not know that key, so do not add it to
-`~/.aerospace.toml`. Tilux refuses when another user could change the file or a folder above it, and prints
-every command it may run. A command that sends Apple events to another app may be blocked, because Tilux does not
-have that entitlement.
 
 ## How a switch works
 
@@ -110,7 +107,7 @@ repository only version tags can read them. The certificate expires every year, 
 ## Code
 
 - `core/` decides everything: tree, layout, workspaces, commands, config. It has no access to the system, so
-  `blood test core` runs anywhere.
+  `blood test core` runs anywhere. `core/aerospace.blood` turns an AeroSpace file into Tilux's own.
 - `app/main.blood` is the event loop. `app/native/tilux.m` talks to macOS, `app/native/border.m` draws the
   border, `app/native/panel.m` the menu bar panel, `app/native/settings.m` the settings window, and
   `app/native/setup.m` the guided setup.
@@ -124,7 +121,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Thanks
 
-- [AeroSpace](https://github.com/nikitabobko/AeroSpace) for the config format, the commands and the workspace model.
+- [AeroSpace](https://github.com/nikitabobko/AeroSpace) for the workspace model and the idea behind many commands.
 - [yabai](https://github.com/koekeishiya/yabai) for the way to focus a single window.
 - [Hex](https://github.com/anomalyco/hex) for the look of the settings window.
 

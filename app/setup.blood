@@ -1,8 +1,8 @@
 namespace tilux
 
 /// Shows guided setup until the person starts Tilux, and answers with the config to start with.
-/// `.None` means that they closed it. `broken` says why the AeroSpace file cannot be used.
-priv fn setup(mut s: Source, move config: core.Config, broken: str) -> Option<core.Config> needs { Mac, std.sys.Fs } {
+/// `.None` means that they closed it. `broken` says why the older config file cannot be used.
+priv fn setup(s: Source, move config: core.Config, broken: str) -> Option<core.Config> needs { Mac, std.sys.Fs } {
     let c = move config
     Mac.start(0)
     Mac.setup_open()
@@ -19,8 +19,12 @@ priv fn setup(mut s: Source, move config: core.Config, broken: str) -> Option<co
             Mac.setup(core.setup_model(c, false, found, broken, []))
             continue
         }
-        match try begin(mut s, op) {
-            .Ok(ready) => return .Some(ready),
+        match try begin(s, op) {
+            .Ok(ready) => {
+                // What was left out of an older file is not in the new one, so carry it along for Settings.
+                for w in c.warnings { if !ready.warnings.contains(w) { ready.warnings.push(w.clone()) } }
+                return .Some(ready)
+            },
             .Err(e) => Mac.setup_note(e.why),
         }
     }
@@ -29,17 +33,16 @@ priv fn setup(mut s: Source, move config: core.Config, broken: str) -> Option<co
 
 /// `start`, and for a fresh start the modifier after a tab. That writes the first config file, and
 /// never over one that is there.
-priv fn begin(mut s: Source, op: str) -> core.Config needs { Mac, std.sys.Fs } fails { core.BadConfig } {
+priv fn begin(s: Source, op: str) -> core.Config needs { Mac, std.sys.Fs } fails { core.BadConfig } {
     let f = op.split("\t")
     if Mac.aerospace_running() != 0 { fail core.BadConfig { why: "AeroSpace is still running." } }
     if Mac.access(0) == 0 { fail core.BadConfig { why: "Tilux has no access yet." } }
-    if f.len() == 2 && !(std.sys.Fs.exists(s.own) ?? true) {
+    if f.len() == 2 && !(std.sys.Fs.exists(s.path) ?? true) {
         let first = core.starter_config(f[1]) catch { e => fail core.BadConfig { why: e.why } }
-        if (try save(s.own, first)).is_err() {
-            fail core.BadConfig { why: "The shortcuts could not be saved to ${s.own}." }
+        if (try save(s.path, first)).is_err() {
+            fail core.BadConfig { why: "The shortcuts could not be saved to ${s.path}." }
         }
     }
-    if std.sys.Fs.exists(s.own) ?? false { s.path = s.own.clone() }
     load(s.path)?
 }
 

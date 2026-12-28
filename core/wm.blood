@@ -285,10 +285,13 @@ pub fn Wm.add_window(mut wm: Wm, move info: WindowInfo, by_place: bool, now: u64
         name = k.0.clone()
         floating = k.1
     }
-    let commands: Vec<Command> = []
+    let ruled: Option<bool> = .None
+    let sent = ""
     if known is .None {
         for r in wm.config.rules {
-            if r.applies(info) { for c in r.commands { commands.push(c.clone()) } }
+            if !r.applies(info) { continue }
+            if r.float is .Some(_) { ruled = r.float }
+            if !r.workspace.is_empty() { sent = r.workspace.clone() }
         }
     }
     if app != "" && wm.homes.lookup(app) is .None { wm.homes.insert(app, name.clone()) }
@@ -296,13 +299,8 @@ pub fn Wm.add_window(mut wm: Wm, move info: WindowInfo, by_place: bool, now: u64
     wm.applied.insert(id, frame)
     if !floating { wm.tile(id, name) }
     wm.wins.insert(id, Win { info, workspace: name, floating, frame, fullscreen: false, cover_gaps: false, escapes: 0 })
-    for c in commands {
-        match c {
-            .Layout(words) => wm.set_layout(id, words),
-            .MoveToWorkspace { name: to, .. } => wm.send(id, to),
-            _ => {},
-        }
-    }
+    if ruled is .Some(float) { wm.set_layout(id, [if float { .Floating } else { .Tiling }]) }
+    if !sent.is_empty() { wm.send(id, sent) }
     wm.tidy()
 }
 
@@ -425,8 +423,7 @@ pub fn Wm.run(mut wm: Wm, commands: Vec<Command>, mut fx: Vec<Effect>, now: u64)
 
 priv fn Wm.after_monitor_change(mut wm: Wm, before: u64, mut fx: Vec<Effect>, now: u64) {
     if wm.focused_screen() == before { return }
-    let list = wm.config.on_monitor_changed.clone()
-    for c in list { if c is .MoveMouse { .. } { wm.step(c, mut fx) } }
+    if wm.config.pointer_follows { wm.step(.MoveMouse { monitor: true, lazy: true }, mut fx) }
 }
 
 priv fn Wm.step(mut wm: Wm, c: Command, mut fx: Vec<Effect>) {

@@ -2,10 +2,10 @@ namespace core
 
 /// The two workspaces that a rehearsal switches between. `native/tilux.m` has the same names.
 pub const REHEARSAL: str = """
-[[on-window-detected]]
-if.window-title-regex-substring = '^Probe 1'
-run = 'move-node-to-workspace probe-1'
-[[on-window-detected]]
-if.window-title-regex-substring = '^Probe 2'
-run = 'move-node-to-workspace probe-2'
+[[rules]]
+title = "^Probe 1"
+workspace = "probe-1"
+[[rules]]
+title = "^Probe 2"
+workspace = "probe-2"
 """

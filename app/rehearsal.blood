@@ -12,7 +12,7 @@ priv fn rehearse() -> u8 needs { Mac, std.sys.Fs, std.sys.Stdio } {
     match try core.parse_config(core.REHEARSAL) {
         .Ok(config) => {
             Mac.rehearse(SWITCHES)
-            manage(config, source_of("", ""), "", true)
+            manage(config, source_of(""), "", true)
             0
         },
         .Err(e) => {
