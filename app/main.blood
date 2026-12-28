@@ -176,6 +176,7 @@ priv fn manage(move config: core.Config, move source: Source, kept: str, timing:
                     _ => if change(mut s, op) { fx.push(.ReloadConfig) },
                 }
             },
+            13 => wm.not_a_dialog(event.id),
             _ => {},
         }
         settle(mut wm, fx, mut s, timing)

@@ -4,6 +4,8 @@ pub struct Win {
     pub info: WindowInfo
     pub workspace: str
     pub floating: bool
+    /// Floats only because it looked like a dialog when it opened. No rule, key or earlier state asked for it.
+    pub guessed: bool
     /// Where a floating window sits while its workspace is on screen.
     pub frame: Rect
     pub fullscreen: bool
@@ -280,10 +282,12 @@ pub fn Wm.add_window(mut wm: Wm, move info: WindowInfo, by_place: bool, now: u64
         if wm.homes.lookup(app) is .Some(home) { name = home }
     }
     let floating = info.dialog
+    let guessed = info.dialog
     let known = wm.memory.remove(id)
     if known is .Some(k) {
         name = k.0.clone()
         floating = k.1
+        guessed = false
     }
     let ruled: Option<bool> = .None
     let sent = ""
@@ -298,10 +302,16 @@ pub fn Wm.add_window(mut wm: Wm, move info: WindowInfo, by_place: bool, now: u64
     let frame = info.frame
     wm.applied.insert(id, frame)
     if !floating { wm.tile(id, name) }
-    wm.wins.insert(id, Win { info, workspace: name, floating, frame, fullscreen: false, cover_gaps: false, escapes: 0 })
+    wm.wins.insert(id, Win { info, workspace: name, floating, guessed, frame, fullscreen: false, cover_gaps: false, escapes: 0 })
     if ruled is .Some(float) { wm.set_layout(id, [if float { .Floating } else { .Tiling }]) }
     if !sent.is_empty() { wm.send(id, sent) }
     wm.tidy()
+}
+
+/// A window that looked like a dialog when it opened turns out to be a normal one. Apps that are still
+/// launching can show a window before its buttons work.
+pub fn Wm.not_a_dialog(mut wm: Wm, id: u32) {
+    if wm.wins.lookup(id) is .Some(w) && w.guessed { wm.set_layout(id, [.Tiling]) }
 }
 
 /// Forgets a window that no longer exists, so that only minimised and hidden ones are remembered.
@@ -557,7 +567,11 @@ priv fn Wm.set_layout(mut wm: Wm, id: u32, words: Vec<LayoutWord>) {
     let .Some(w) = wm.wins.lookup(id) else { return }
     if pick is .Tiling | .Floating {
         let float = pick is .Floating
-        if w.floating == float { return }
+        w.guessed = false
+        if w.floating == float {
+            wm.wins.insert(id, w)
+            return
+        }
         if float {
             wm.untile(id)
             // Keep it where it is on screen instead of jumping to an older floating position.

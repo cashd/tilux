@@ -1,7 +1,7 @@
 // Shared by the Objective-C files of Tilux.
 #import <AppKit/AppKit.h>
 
-enum { EvAdded = 1, EvRemoved, EvFocused, EvHotkey, EvMonitors, EvDropped, EvMoved, EvQuit, EvReload, EvPicked, EvSettings, EvSetup };
+enum { EvAdded = 1, EvRemoved, EvFocused, EvHotkey, EvMonitors, EvDropped, EvMoved, EvQuit, EvReload, EvPicked, EvSettings, EvSetup, EvNotDialog };
 
 /// Queues an event for Blood that carries nothing but a text.
 void tl_push_text(uint32_t kind, NSString *text);
