@@ -1,15 +1,17 @@
 // Only numbers that were measured, with how. Leave a number out rather than estimate it.
 // Measure again for each released version.
 
-export type Stat = { label: string; value: string } | { label: string; unit: string; tilux: number; aerospace: number };
+export type Comparison = { label: string; unit: string; tilux: number; aerospace: number };
 
-export const stats: Stat[] = [
-  { label: "Memory in use", value: "13.7 MB" },
-  { label: "Processor", value: "Under 0.1% of one core" },
-  { label: "Program size", unit: "MB", tilux: 0.6, aerospace: 9.8 },
+export const comparisons: Comparison[] = [
+  { label: "Memory", unit: "MB", tilux: 10.9, aerospace: 19.6 },
+  { label: "Program size", unit: "MB", tilux: 0.6, aerospace: 7 },
 ];
 
-// Memory: physical footprint, median of 10 readings in 5 minutes (13.3 to 13.8). Processor: 0.013% over 1 h 9 min awake,
-// 0.07% during those 5 minutes. Both with build 009d007 on December 28, 2026. Size: 554,896 bytes in 5f1b546, and 9,772,064.
+// Memory: physical footprint while idle, median of 42 readings from 6 fresh starts per app, taking turns, 25 to 55 seconds
+// after launch, with 4 windows on 2 workspaces. Tilux 10.6 to 10.9 (da27e4f), AeroSpace 19.5 to 20.1. A virtual Mac at
+// GitHub (Apple M1, macOS 27.0.1): https://github.com/cashd/tilux/actions/runs/52351082683. That run was rejected for its
+// switch times, which don't touch the memory readings.
+// Size: the Apple silicon part of the main program, 554,896 bytes in 5f1b546 and 7,025,136 in AeroSpace.
 export const conditions =
-  "Measured in December 2026 with test builds of Tilux 0.1.0, during normal use with 6 windows on 6 workspaces, on a MacBook Pro with M5 Pro and macOS 27.3.1. Memory is the footprint that macOS reports. Program size compares the Apple silicon part of the main program with AeroSpace 0.20.3-Beta.";
+  "Measured in December 2026 with test builds of Tilux 0.1.0 and AeroSpace 0.23.0-Beta, just after launch with four windows open on a virtual Mac.";
