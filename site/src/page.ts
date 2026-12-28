@@ -34,7 +34,7 @@ function layout(title: string, main: Html): Html {
     <footer>
       <p>
         Free, under the MIT license. Written in <a href="https://github.com/anomalyco/blood">Blood</a>. Thanks to
-        <a href="https://github.com/nikitabobko/AeroSpace">AeroSpace</a> for the config format and the workspace model.
+        <a href="https://github.com/nikitabobko/AeroSpace">AeroSpace</a> for the workspace model.
       </p>
     </footer>
   </body>
@@ -112,7 +112,7 @@ function desktop(): Html {
         ${pane(2, "Apps remember their place", "Restart Tilux and every window returns to its workspace. Restart your Mac and each app opens on the one where you last used it.")}
       </div>
       <div class="workspace tall-right">
-        ${pane(3, "Bring your AeroSpace config", "Tilux reads the file you have and never writes to it. New here? A short guided setup gives you a first set of shortcuts.")}
+        ${pane(3, "Coming from AeroSpace?", "The first start moves your settings over and leaves your old file as it is. New here? A short guided setup gives you a first set of shortcuts.")}
         ${pane(3, "Nothing goes online", "Tilux has no code that uses the network. It receives only your shortcuts, not your other typing.")}
         ${pane(3, "A plain text file", html`<pre>${config}</pre>`, true)}
       </div>
@@ -120,16 +120,16 @@ function desktop(): Html {
   `;
 }
 
-const config = `[border]
-enabled = true
-style = 'glass'
+const config = `[gaps]
+windows = 8
+edges = 8
 
-[mode.main.binding]
-alt-h = 'focus left'
-alt-l = 'focus right'
-alt-1 = 'workspace 1'
-alt-2 = 'workspace 2'
-alt-f = 'fullscreen'`;
+[keys]
+alt-h = "focus left"
+alt-l = "focus right"
+alt-1 = "workspace 1"
+alt-2 = "workspace 2"
+alt-shift-2 = "send 2"`;
 
 function pane(workspace: number, title: string | Html, text: string | Html, focused = false): Html {
   return html`
