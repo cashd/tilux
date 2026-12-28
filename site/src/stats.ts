@@ -10,6 +10,6 @@ export const stats: Stat[] = [
 ];
 
 // Memory: physical footprint, median of 10 readings in 5 minutes (13.3 to 13.8). Processor: 0.013% over 1 h 9 min awake,
-// 0.07% during those 5 minutes. Both with build 009d007 on December 28, 2026. Size: 604,336 bytes in 40eac25, and 9,772,064.
+// 0.07% during those 5 minutes. Both with build 009d007 on December 28, 2026. Size: 554,896 bytes in 5f1b546, and 9,772,064.
 export const conditions =
   "Measured in December 2026 with test builds of Tilux 0.1.0, during normal use with 6 windows on 6 workspaces, on a MacBook Pro with M5 Pro and macOS 27.3.1. Memory is the footprint that macOS reports. Program size compares the Apple silicon part of the main program with AeroSpace 0.20.3-Beta.";
