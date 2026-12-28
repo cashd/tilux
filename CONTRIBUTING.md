@@ -26,6 +26,13 @@ This covers your main display with test windows for about 20 seconds and switche
 fails when switches get slower than the limits at its top, when the desktop shows through in between, or when a window
 does not come back to its place. The Tilux you use is paused meanwhile. Your own windows and settings are not touched.
 
+## Comparison with AeroSpace
+
+The "Compare with AeroSpace" workflow runs `scripts/compare.sh` on a GitHub Mac when someone starts it by hand. It
+measures memory, processor time, switch time and app size of both, in turns and in the same way, and says so when the Mac
+was too busy for results worth using. Quote its numbers with the versions, Mac and macOS version it prints. AeroSpace's
+version and hash are at the top of the script.
+
 ## Where things go
 
 - Decisions about windows, workspaces and settings belong in `core/`, with a test. The core has no access to the
@@ -39,6 +46,6 @@ does not come back to its place. The Tilux you use is paused meanwhile. Your own
   real apps. Say which macOS version and which displays you used.
 - Logs, screenshots and config files hold no private window titles or paths.
 
-Do not run `scripts/smoke.sh` on your own Mac. It takes over every open window.
+Do not run `scripts/smoke.sh` or `scripts/compare.sh` on your own Mac. They take over every open window.
 
 Your contribution is released under the [MIT License](LICENSE).

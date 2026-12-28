@@ -59,6 +59,7 @@ step "Fetch packages" blood pkg fetch
 step "Types and ownership (blood check)" blood check
 step "Lint (blood lint)" blood lint
 step "Logic tests (blood test core)" blood test core
+step "Comparison results (python3)" python3 -B check/compare_test.py
 step "Shell scripts (shellcheck)" lint_scripts
 if [ "$(uname)" = Darwin ]; then
     step "Mac code, format (clang-format)" format_native
