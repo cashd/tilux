@@ -90,6 +90,7 @@ priv fn load(path: str, may_write: bool) -> core.Config needs { Mac, std.sys.Fs 
         text.clone()
     } }
     let config = core.parse_config(now)?
+    provide { MacPatterns } { config.check_patterns() }
     let doubtful = config.allow_exec && Mac.only_mine(path) == 0
     if now != text {
         // Writing the file would make it look like the person's own.
@@ -134,7 +135,9 @@ priv fn move_older(home: str, to: str, only_show: bool) -> Option<core.Config> n
         let from = "$home${name[1..]}"
         if !(std.sys.Fs.exists(from) ?? false) { continue }
         let old = std.sys.Fs.read_text(from) catch { _ => fail core.BadConfig { why: "$name: cannot be read" } }
-        let moved = core.move_aerospace(old, name, Mac.only_mine(from) != 0) catch { e => fail core.BadConfig { why: "$name: ${e.why}" } }
+        let moved = provide { MacPatterns } {
+            core.move_aerospace(old, name, Mac.only_mine(from) != 0) catch { e => fail core.BadConfig { why: "$name: ${e.why}" } }
+        }
         if only_show {
             say("Tilux would write this to $to:\n\n${moved.text}")
             return .Some(core.Config.empty())
@@ -187,7 +190,7 @@ priv fn manage(move config: core.Config, move source: Source, kept: str, timing:
         let rect = core.Rect { x: event.x, y: event.y, w: event.w, h: event.h }
         fx.clear()
         match event.kind {
-            1 => wm.add_window(describe(event, text), event.flags & 2 != 0, now),
+            1 => provide { MacPatterns } { wm.add_window(describe(event, text), event.flags & 2 != 0, now) },
             2 => {
                 wm.remove_window(event.id, mut fx, now)
                 if event.flags & 1 != 0 { wm.forget_window(event.id) }

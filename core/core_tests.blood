@@ -55,6 +55,21 @@ fn desk() -> Monitor {
     }
 }
 
+/// Stands in for the patterns of macOS.
+layer Patterns.Regex: Patterns {
+    fn valid(pattern: str) -> bool { (try compiled(pattern)).is_ok() }
+    fn found(pattern: str, text: str) -> bool {
+        match try compiled(pattern) {
+            .Ok(m) => m.is_match_bytes_at(text, 0),
+            .Err(_) => false,
+        }
+    }
+}
+
+fn compiled(pattern: str) -> regex.Matcher fails { regex.Refused } {
+    regex.Matcher.compile("(?i:$pattern)", regex.CompileOptions {})?
+}
+
 fn window(id: u32) -> WindowInfo {
     WindowInfo {
         id
@@ -67,6 +82,12 @@ fn window(id: u32) -> WindowInfo {
     }
 }
 
+fn add(mut wm: Wm, move info: WindowInfo, by_place: bool, now: u64) {
+    provide { Patterns.Regex } { wm.add_window(info, by_place, now) }
+}
+
+fn applies(r: WindowRule, w: WindowInfo) -> bool { provide { Patterns.Regex } { r.applies(w) } }
+
 fn start(config: str, move monitors: Vec<Monitor>) -> Wm fails { BadConfig } {
     let wm = Wm.new(parse_config(config)?)
     wm.set_monitors(move monitors)
@@ -77,7 +98,7 @@ fn start(config: str, move monitors: Vec<Monitor>) -> Wm fails { BadConfig } {
 fn open(mut wm: Wm, n: u32) {
     let fx: Vec<Effect> = []
     for id in 1..=n {
-        wm.add_window(window(id), false, 10_000)
+        add(mut wm, window(id), false, 10_000)
         wm.focus_reported(id, mut fx, 10_000)
     }
 }
@@ -114,9 +135,9 @@ test "window rules match without regard to case" {
     let c = parse_config(CONFIG)?
     let w = window(1)
     w.app_name = "chatter"
-    assert !c.rules[1].applies(w)
+    assert !applies(c.rules[1], w)
     w.title = "design call"
-    assert c.rules[1].applies(w)
+    assert applies(c.rules[1], w)
 }
 
 test "unknown settings warn and keep the rest" {
@@ -133,8 +154,8 @@ test "a rule with an unknown condition matches nothing" {
 test "a rule floats a new window or sends it to a workspace" {
     let rules = "[[rules]]\napp = 'test.app'\nfloat = true\nworkspace = 3\n[[rules]]\ntitle = 'W2'\nfloat = false\nworkspace = 'M'\n"
     let wm = start("$CONFIG\n$rules", [laptop()])?
-    wm.add_window(window(1), false, 10_000)
-    wm.add_window(window(2), false, 10_000)
+    add(mut wm, window(1), false, 10_000)
+    add(mut wm, window(2), false, 10_000)
     assert wm.home_of(1) is .Some("3") && wm.home_of(2) is .Some("M")
     let .Some(one) = wm.wins.lookup(1) else { return }
     let .Some(two) = wm.wins.lookup(2) else { return }
@@ -173,8 +194,10 @@ test "every command is written the way it is read" {
 }
 
 test "a rule with a broken pattern matches nothing" {
-    let c = parse_config("[[rules]]\napp-name = '('\nfloat = true\n")?
-    assert c.rules.len() == 0 && c.warnings.len() == 1
+    let c = parse_config("[[rules]]\napp-name = '('\nfloat = true\n[[rules]]\ntitle = '^w'\nfloat = true\n")?
+    assert !applies(c.rules[0], window(1)) && applies(c.rules[1], window(1))
+    provide { Patterns.Regex } { c.check_patterns() }
+    assert c.rules.len() == 1 && c.rules[0].title == "^w" && c.warnings.len() == 1
 }
 
 test "two windows share the screen inside the gaps" {
@@ -352,8 +375,8 @@ test "apps return to their workspace after a restart" {
     // Tilux starts again: every window goes back to its own place.
     let same = start(CONFIG, [laptop()])?
     same.recall(kept, "one")
-    same.add_window(window(1), true, 500)
-    same.add_window(window(2), true, 500)
+    add(mut same, window(1), true, 500)
+    add(mut same, window(2), true, 500)
     assert same.home_of(1) is .Some("1")
     assert same.home_of(2) is .Some("M")
     assert same.remember("one") == kept
@@ -361,9 +384,9 @@ test "apps return to their workspace after a restart" {
     // The Mac starts again: window ids are new, so the app decides. Later windows open here.
     let later = start(CONFIG, [laptop()])?
     later.recall(kept, "two")
-    later.add_window(window(1), false, 500)
-    later.add_window(window(7), false, 900)
-    later.add_window(window(8), false, 90_000)
+    add(mut later, window(1), false, 500)
+    add(mut later, window(7), false, 900)
+    add(mut later, window(8), false, 90_000)
     assert later.home_of(1) is .Some("M")
     assert later.home_of(7) is .Some("M")
     assert later.home_of(8) is .Some("1")
@@ -444,7 +467,7 @@ test "a rehearsal fills the display on both workspaces" {
     for i in 0..3 {
         let w = window(i.to_u32() + 1)
         w.title = titles[i].clone()
-        wm.add_window(w, true, 10_000)
+        add(mut wm, w, true, 10_000)
     }
     wm.run([Command.Workspace("probe-1")], mut fx, 10_000)
     let _ = wm.plan()

@@ -12,7 +12,7 @@ pub struct Moved {
 
 /// `from` is the path to name in the new file. `trusted` is false when another user could have changed the
 /// old file, and then its shell commands stay off.
-pub fn move_aerospace(text: str, from: str, trusted: bool) -> Moved fails { BadConfig } {
+pub fn move_aerospace(text: str, from: str, trusted: bool) -> Moved needs { Patterns } fails { BadConfig } {
     let doc = toml.parse(text) catch { e => fail BadConfig { why: "line ${e.line}: ${e.msg}" } }
     let general = ""
     let layout = ""
@@ -214,7 +214,7 @@ priv fn moved_commands(v: toml.Value, mut skipped: Vec<str>) -> Vec<str> {
     out
 }
 
-priv fn moved_rules(v: toml.Value, mut skipped: Vec<str>) -> str {
+priv fn moved_rules(v: toml.Value, mut skipped: Vec<str>) -> str needs { Patterns } {
     let out = ""
     let .Array(items) = v else { return out }
     for item in items {
@@ -229,8 +229,8 @@ priv fn moved_rules(v: toml.Value, mut skipped: Vec<str>) -> str {
                     _ => "",
                 }
                 if e.value is .Str(s) && !name.is_empty() {
-                    if name != "app" && (try pattern(s)) is .Err(why) {
-                        skipped.push("a window rule, because of its ${why.why}")
+                    if name != "app" && !Patterns.valid(s) {
+                        skipped.push("a window rule, because '$s' is not a valid regular expression")
                         broken = true
                     }
                     rule.push("$name = ${quoted(s)}\n")
