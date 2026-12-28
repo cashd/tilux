@@ -43,17 +43,24 @@ h1 { font-size: clamp(2.5rem, 6.2vw, 4.5rem); line-height: 1; letter-spacing: -0
 .small { font-size: 0.9375rem; color: var(--quiet); }
 
 header { display: flex; align-items: center; justify-content: space-between; padding-block: 1.25rem; }
-header a { text-decoration: none; padding-block: 0.5rem; }
-nav { display: flex; gap: 1.5rem; }
+header a { text-decoration: none; }
+nav { display: flex; gap: 0.25rem; margin-right: -0.625rem; }
+nav a { display: grid; place-items: center; min-height: 2.75rem; padding: 0 0.875rem; border-radius: 12px; }
+nav a:hover { background: var(--desk); }
+nav a:active { background: var(--line); }
+nav .logo { width: 2.75rem; padding: 0; }
+.logo svg { fill: currentColor; }
 .brand { display: flex; align-items: center; gap: 0.625rem; font-weight: 500; font-size: 1.1875rem; }
 
 .intro {
   display: grid;
-  grid-template-columns: 1.55fr 1fr;
-  gap: 1.5rem 4rem;
-  align-items: end;
+  justify-items: center;
+  gap: 1.5rem;
+  text-align: center;
   padding-block: clamp(2rem, 6vw, 4.5rem) clamp(2rem, 4vw, 3rem);
 }
+.intro h1 { max-width: 13ch; }
+.intro div { max-width: 34rem; }
 .intro p { text-wrap: pretty; }
 .button {
   display: inline-block;
@@ -128,8 +135,9 @@ pre { font: 400 0.9375rem/1.55 ui-monospace, "SF Mono", Menlo, monospace; white-
   .with-touch { display: inline; }
 }
 
-.stats, .versions { padding-top: clamp(4rem, 9vw, 7rem); }
-.stats > h2, .versions > h2 { font-size: clamp(1.75rem, 3.4vw, 2.5rem); letter-spacing: -0.025em; margin-bottom: 1.5rem; }
+.stats, .versions { max-width: 46rem; margin-inline: auto; padding-top: clamp(4rem, 9vw, 7rem); }
+.stats > h2, .versions > h2 { font-size: clamp(1.75rem, 3.4vw, 2.5rem); letter-spacing: -0.025em; margin-bottom: 1.5rem; text-align: center; }
+.versions > p { text-align: center; }
 .stats dl > div { display: grid; grid-template-columns: 1fr 2.6fr; gap: 0.5rem 2rem; align-items: baseline; padding-block: 0.875rem; }
 .stats dt { font-weight: 500; }
 .stats dd { display: grid; gap: 0.5rem; }
@@ -138,7 +146,7 @@ pre { font: 400 0.9375rem/1.55 ui-monospace, "SF Mono", Menlo, monospace; white-
 .bar svg { width: 100%; height: 1.25rem; fill: #7e8e9c; }
 .bar:first-child svg { fill: var(--amber); }
 .stats .figure { font-size: 1.5rem; line-height: 1.2; }
-.stats .small { max-width: 65ch; margin-top: 1rem; }
+.stats .small { margin-top: 1rem; text-align: center; text-wrap: balance; }
 
 .versions ol { list-style: none; padding: 0; }
 .versions ol > li {
@@ -156,10 +164,10 @@ pre { font: 400 0.9375rem/1.55 ui-monospace, "SF Mono", Menlo, monospace; white-
 .versions code { font: 0.875rem/1.5 ui-monospace, Menlo, monospace; overflow-wrap: anywhere; }
 
 footer { padding-block: clamp(4rem, 9vw, 7rem) 2.5rem; color: var(--quiet); font-size: 0.9375rem; }
-footer p { max-width: 60ch; }
+footer .credit { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.25rem 1.5rem; margin-bottom: 0.75rem; color: var(--ink); }
+footer p { max-width: 60ch; margin-inline: auto; text-align: center; text-wrap: balance; }
 
 @media (max-width: 46rem) {
-  .intro { grid-template-columns: 1fr; }
   .desktop { height: 40rem; padding: 0 0.5rem 0.5rem; border-radius: 24px; }
   .workspace { gap: 0.5rem; }
   .tall-left { grid-template: 1.35fr 1fr / 1fr 1fr; }
