@@ -72,6 +72,7 @@ pub fn move_aerospace(text: str, from: str, trusted: bool) -> Moved fails { BadC
     }
     let out = "# Tilux settings, moved over from $from. Tilux does not read that file any more.\n"
     for s in skipped { out.push("# Left out: ${s.replace("\n", " ").replace("\r", " ")}\n") }
+    out.push("\nversion = $CONFIG_VERSION\n")
     if !general.is_empty() { out.push("\n[general]\n$general") }
     if !layout.is_empty() { out.push("\n[layout]\n$layout") }
     out.push(gaps)

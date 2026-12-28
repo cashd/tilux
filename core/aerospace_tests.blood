@@ -37,6 +37,8 @@ run = 'layout tiling'
 const MOVED: str = """
 # Tilux settings, moved over from ~/.aerospace.toml. Tilux does not read that file any more.
 
+version = 1
+
 [general]
 pointer-follows-display = true
 
