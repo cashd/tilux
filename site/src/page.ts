@@ -112,11 +112,8 @@ function download(releases: Release[] | null): Html {
 const features = [
   ["Liquid Glass", "The menu bar panel and the settings are made of Apple's own glass."],
   ["Apple silicon", "Built only for Apple's own chips, with nothing for Intel inside."],
-  ["Side by side or stacked", "Tile your windows, stack them so each one peeks out, or let one float."],
   ["Quiet switches", "Hidden windows keep the right size, so a switch only moves them."],
   ["Remembered workspaces", "When Tilux restarts, every window goes back to its workspace."],
-  ["Several displays", "Move workspaces between them, and give each its own gaps."],
-  ["One small file", "It holds your shortcuts, gaps and app rules. Settings edits it too."],
   ["Nothing goes online", "No network code, and of what you type it gets only your shortcuts."],
 ];
 
