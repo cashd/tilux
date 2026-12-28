@@ -6,18 +6,14 @@ namespace core
 pub fn starter_config(mods: str) -> str fails { BadEdit } {
     if mods != "alt" && mods != "ctrl-alt" { return no("Unknown modifier '$mods'.")? }
     let out = """
-# Written by Tilux's guided setup. Change it here or in Settings.
-# The format is AeroSpace's: https://nikitabobko.github.io/AeroSpace/guide
+# Tilux settings. Change them here or in the Settings window.
+# Every setting and command: https://github.com/cashd/tilux/blob/main/docs/config.md
 
 [gaps]
-inner.horizontal = 8
-inner.vertical = 8
-outer.left = 8
-outer.bottom = 8
-outer.top = 8
-outer.right = 8
+windows = 8
+edges = 8
 
-[mode.main.binding]
+[keys]
 
 """
     let sides: [str; 4] = ["h", "j", "k", "l"]
@@ -25,18 +21,18 @@ outer.right = 8
     for i in 0..4 { put_binding(mut out, "$mods-${sides[i]}", "focus ${names[i]}") }
     for i in 0..4 { put_binding(mut out, "$mods-shift-${sides[i]}", "move ${names[i]}") }
     for n in 1u64..10 { put_binding(mut out, "$mods-$n", "workspace $n") }
-    for n in 1u64..10 { put_binding(mut out, "$mods-shift-$n", "move-node-to-workspace $n") }
-    put_binding(mut out, "$mods-tab", "workspace-back-and-forth")
-    put_binding(mut out, "$mods-slash", "layout tiles horizontal vertical")
-    put_binding(mut out, "$mods-comma", "layout accordion horizontal vertical")
+    for n in 1u64..10 { put_binding(mut out, "$mods-shift-$n", "send $n") }
+    put_binding(mut out, "$mods-tab", "last-workspace")
+    put_binding(mut out, "$mods-slash", "tiles")
+    put_binding(mut out, "$mods-comma", "accordion")
     put_binding(mut out, "$mods-f", "fullscreen")
-    put_binding(mut out, "$mods-shift-f", "layout floating tiling")
-    put_binding(mut out, "$mods-minus", "resize smart -50")
-    put_binding(mut out, "$mods-equal", "resize smart +50")
+    put_binding(mut out, "$mods-shift-f", "float")
+    put_binding(mut out, "$mods-minus", "shrink 50")
+    put_binding(mut out, "$mods-equal", "grow 50")
     out
 }
 
-priv fn put_binding(mut out: str, key: str, command: str) { out.push("$key = '$command'\n") }
+priv fn put_binding(mut out: str, key: str, command: str) { out.push("$key = ${quoted(command)}\n") }
 
 /// A switch to try during setup.
 pub struct Practice {

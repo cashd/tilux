@@ -10,7 +10,7 @@ pub struct KeyMode {
     pub bindings: Vec<Binding>
 }
 
-/// A gap that can differ per display. The first matching rule wins, then `fallback`.
+/// A gap that can differ per display. A rule for a name goes before one for the main display, then comes `fallback`.
 pub struct GapRule {
     pub monitors: Vec<(str, f64)>
     pub fallback: f64
@@ -20,7 +20,10 @@ pub struct WindowRule {
     pub app_id: str
     pub app_name: Option<regex.Matcher>
     pub title: Option<regex.Matcher>
-    pub commands: Vec<Command>
+    /// `.None` leaves it as it would be without the rule.
+    pub float: Option<bool>
+    /// Empty for the workspace that the window would open on anyway.
+    pub workspace: str
 }
 
 /// What the border is made of.
@@ -70,9 +73,10 @@ pub struct Config {
     pub border: Border
     pub modes: Vec<KeyMode>
     pub rules: Vec<WindowRule>
-    pub on_monitor_changed: Vec<Command>
+    /// Whether the pointer goes along when the focus moves to another display.
+    pub pointer_follows: bool
     pub after_startup: Vec<Command>
-    /// Whether `exec-and-forget` may run. Off unless the file sets `allow-exec = true`.
+    /// Whether `run` may start shell commands. Off unless the file sets `allow-run = true`.
     pub allow_exec: bool
     /// Settings that were skipped, in words for the person who wrote the file.
     pub warnings: Vec<str>
@@ -98,7 +102,7 @@ pub fn Config.empty() -> Config {
         border: Border { on: false, style: .Solid, width: usual_width(.Solid), color: 0 }
         modes: []
         rules: []
-        on_monitor_changed: []
+        pointer_follows: false
         after_startup: []
         allow_exec: false
         warnings: []
@@ -106,10 +110,8 @@ pub fn Config.empty() -> Config {
 }
 
 pub fn GapRule.on(g: GapRule, m: Monitor) -> f64 {
-    for rule in g.monitors {
-        if rule.0 == "main" && m.main { return rule.1 }
-        if rule.0 != "main" && m.name.contains(rule.0) { return rule.1 }
-    }
+    for rule in g.monitors { if rule.0 != "main" && m.name.contains(rule.0) { return rule.1 } }
+    for rule in g.monitors { if rule.0 == "main" && m.main { return rule.1 } }
     g.fallback
 }
 
@@ -124,57 +126,92 @@ pub fn Config.gaps(c: Config, m: Monitor) -> Gaps {
     }
 }
 
-/// Reads an AeroSpace configuration file. A setting that Tilux does not have becomes a warning,
-/// so one unknown line never costs you the rest of the file.
+/// Reads a config file. A setting that Tilux does not know becomes a warning, so one mistake never costs you
+/// the rest of the file.
 pub fn parse_config(text: str) -> Config fails { BadConfig } {
     let doc = toml.parse(text) catch { e => fail BadConfig { why: "line ${e.line}: ${e.msg}" } }
     let c = Config.empty()
     let .Table(entries) = doc else { return c }
     for e in entries {
         match e.key {
-            "enable-normalization-flatten-containers" => c.flatten = bool_of(e.value, true),
-            "enable-normalization-opposite-orientation-for-nested-containers" => c.alternate = bool_of(e.value, true),
-            "allow-exec" => c.allow_exec = bool_of(e.value, false),
-            "accordion-padding" => c.accordion_padding = number(e.value) ?? 30.0,
-            "default-root-container-layout" => if e.value is .Str("accordion") { c.root_mode = .Accordion },
-            "default-root-container-orientation" => match e.value {
-                .Str(s) => c.root_axis = match s {
-                    "horizontal" => .Some(.Horizontal),
-                    "vertical" => .Some(.Vertical),
-                    _ => .None,
-                },
-                _ => {},
-            },
+            "general" => read_general(mut c, e.value),
+            "layout" => read_layout(mut c, e.value),
             "gaps" => read_gaps(mut c, e.value),
             "border" => read_border(mut c, e.value),
-            "mode" => read_modes(mut c, e.value),
-            "on-window-detected" => read_rules(mut c, e.value),
-            "on-focused-monitor-changed" => c.on_monitor_changed = commands(e.value, mut c.warnings),
-            "after-startup-command" => c.after_startup = commands(e.value, mut c.warnings),
-            "key-mapping" => if (e.value.get_str("preset") ?? "qwerty") != "qwerty" {
-                c.warnings.push("key-mapping: only the qwerty preset is supported")
+            "keys" => read_keys(mut c, "main", "keys", e.value),
+            "modes" => for m in c.section("modes", e.value) {
+                if m.key == "main" {
+                    c.warnings.push("modes.main: these keys belong in [keys]")
+                } else {
+                    read_keys(mut c, m.key, "modes.${m.key}", m.value)
+                }
             },
-            "start-at-login" => if bool_of(e.value, false) {
-                c.warnings.push("start-at-login: add Tilux to Login Items instead")
-            },
-            "automatically-unhide-macos-hidden-apps" => if bool_of(e.value, false) {
-                c.warnings.push("automatically-unhide-macos-hidden-apps is not supported")
-            },
-            _ => c.warnings.push("${e.key} is not supported"),
+            "rules" => read_rules(mut c, e.value),
+            _ => c.warnings.push("${e.key} is not a setting"),
         }
     }
     c
+}
+
+/// The entries of a table. Something else under that name becomes a warning.
+priv fn Config.section(mut c: Config, name: str, v: toml.Value) -> Vec<toml.Entry> {
+    if v is .Table(entries) { return entries.clone() }
+    c.warnings.push("$name has to be a section, such as [$name]")
+    []
+}
+
+priv fn Config.flag(mut c: Config, name: str, v: toml.Value, fallback: bool) -> bool {
+    if v is .Bool(b) { return b }
+    c.warnings.push("$name: use true or false")
+    fallback
+}
+
+priv fn Config.size(mut c: Config, name: str, v: toml.Value, fallback: f64) -> f64 {
+    if number(v) is .Some(n) { if n >= 0.0 { return n } }
+    c.warnings.push("$name: use a number of points, such as 8")
+    fallback
+}
+
+priv fn read_general(mut c: Config, v: toml.Value) {
+    for e in c.section("general", v) {
+        match e.key {
+            "pointer-follows-display" => c.pointer_follows = c.flag(e.key, e.value, false),
+            "allow-run" => c.allow_exec = c.flag(e.key, e.value, false),
+            "on-start" => c.after_startup = commands(e.key, e.value, mut c.warnings),
+            _ => c.warnings.push("general.${e.key} is not a setting"),
+        }
+    }
+}
+
+priv fn read_layout(mut c: Config, v: toml.Value) {
+    for e in c.section("layout", v) {
+        match e.key {
+            "style" => match e.value {
+                .Str("tiles") => c.root_mode = .Tiles,
+                .Str("accordion") => c.root_mode = .Accordion,
+                _ => c.warnings.push("layout.style: use 'tiles' or 'accordion'"),
+            },
+            "direction" => match e.value {
+                .Str("auto") => c.root_axis = .None,
+                .Str("row") => c.root_axis = .Some(.Horizontal),
+                .Str("column") => c.root_axis = .Some(.Vertical),
+                _ => c.warnings.push("layout.direction: use 'auto', 'row' or 'column'"),
+            },
+            "accordion-peek" => c.accordion_padding = c.size("layout.accordion-peek", e.value, 30.0),
+            "flatten" => c.flatten = c.flag("layout.flatten", e.value, true),
+            "alternate" => c.alternate = c.flag("layout.alternate", e.value, true),
+            _ => c.warnings.push("layout.${e.key} is not a setting"),
+        }
+    }
 }
 
 /// Every shell command in the file, each one once.
 pub fn Config.exec_lines(c: Config) -> Vec<str> {
     let out: Vec<str> = []
     collect_exec(c.after_startup, mut out)
-    collect_exec(c.on_monitor_changed, mut out)
     for m in c.modes {
         for b in m.bindings { collect_exec(b.commands, mut out) }
     }
-    for r in c.rules { collect_exec(r.commands, mut out) }
     out
 }
 
@@ -182,11 +219,10 @@ pub fn Config.exec_lines(c: Config) -> Vec<str> {
 pub fn Config.workspace_names(c: Config) -> Vec<str> {
     let out: Vec<str> = []
     collect_names(c.after_startup, mut out)
-    collect_names(c.on_monitor_changed, mut out)
     for m in c.modes {
         for b in m.bindings { collect_names(b.commands, mut out) }
     }
-    for r in c.rules { collect_names(r.commands, mut out) }
+    for r in c.rules { if !r.workspace.is_empty() && !out.contains(r.workspace) { out.push(r.workspace.clone()) } }
     out
 }
 
@@ -206,13 +242,6 @@ priv fn collect_exec(list: Vec<Command>, mut out: Vec<str>) {
     }
 }
 
-priv fn bool_of(v: toml.Value, fallback: bool) -> bool {
-    match v {
-        .Bool(b) => b,
-        _ => fallback,
-    }
-}
-
 priv fn number(v: toml.Value) -> Option<f64> {
     match v {
         .Int(n) => .Some(n.to_f64()),
@@ -221,19 +250,56 @@ priv fn number(v: toml.Value) -> Option<f64> {
     }
 }
 
+/// The sides of a gap, in the order of `all_gaps`. `windows` stands for the first two and `edges` for the others.
+const SIDES: [str; 6] = ["columns", "rows", "left", "top", "right", "bottom"]
+
+/// Which sides `name` stands for, from the first up to but not including the second. Both are 0 for another name.
+priv fn sides_of(name: str) -> (u64, u64) {
+    if name == "windows" { return (0, 2) }
+    if name == "edges" { return (2, 6) }
+    for i in 0..SIDES.len() { if SIDES[i] == name { return (i, i + 1) } }
+    (0, 0)
+}
+
+/// The size of each side that a table names. One side on its own counts more than `windows` or `edges`.
+priv fn read_sizes(mut c: Config, path: str, entries: Vec<toml.Entry>) -> Vec<Option<f64>> {
+    let out: Vec<Option<f64>> = [.None, .None, .None, .None, .None, .None]
+    for single in [false, true] {
+        for e in entries {
+            let (from, to) = sides_of(e.key)
+            if e.value is .Table(_) || to == 0 || (to - from == 1) != single { continue }
+            let size = c.size("$path.${e.key}", e.value, 0.0)
+            for i in from..to { out[i] = .Some(size) }
+        }
+    }
+    out
+}
+
+/// `[gaps]` holds the sizes, and a table in it such as `[gaps."Studio Display"]` what differs on that display.
 priv fn read_gaps(mut c: Config, v: toml.Value) {
-    let inner = v.get("inner") ?? toml.Value.Table([])
-    let outer = v.get("outer") ?? toml.Value.Table([])
-    c.inner_x = gap_rule(inner.get("horizontal"))
-    c.inner_y = gap_rule(inner.get("vertical"))
-    c.left = gap_rule(outer.get("left"))
-    c.right = gap_rule(outer.get("right"))
-    c.top = gap_rule(outer.get("top"))
-    c.bottom = gap_rule(outer.get("bottom"))
+    let entries = c.section("gaps", v)
+    let rules: Vec<GapRule> = []
+    for size in read_sizes(mut c, "gaps", entries) { rules.push(same(size ?? 0.0)) }
+    for e in entries {
+        if e.value is .Table(own) {
+            let path = "gaps.${e.key}"
+            for o in own { if sides_of(o.key).1 == 0 { c.warnings.push("$path.${o.key} is not a setting") } }
+            let sizes = read_sizes(mut c, path, own)
+            for i in 0..sizes.len() { if sizes[i] is .Some(n) { rules[i].monitors.push((e.key.clone(), n)) } }
+        } else if sides_of(e.key).1 == 0 {
+            c.warnings.push("gaps.${e.key} is not a setting")
+        }
+    }
+    c.inner_x = rules[0].clone()
+    c.inner_y = rules[1].clone()
+    c.left = rules[2].clone()
+    c.top = rules[3].clone()
+    c.right = rules[4].clone()
+    c.bottom = rules[5].clone()
 }
 
 priv fn read_border(mut c: Config, v: toml.Value) {
-    let .Table(entries) = v else { return }
+    let entries = c.section("border", v)
     match v.get_str("style") ?? "" {
         "glass" => c.border.style = .Glass,
         "tinted-glass" => c.border.style = .TintedGlass,
@@ -242,7 +308,7 @@ priv fn read_border(mut c: Config, v: toml.Value) {
     c.border.width = usual_width(c.border.style)
     for e in entries {
         match e.key {
-            "enabled" => c.border.on = bool_of(e.value, false),
+            "enabled" => c.border.on = c.flag("border.enabled", e.value, false),
             "style" => match e.value {
                 .Str("solid" | "glass" | "tinted-glass") => {},
                 _ => c.warnings.push("border.style: use 'solid', 'glass' or 'tinted-glass'"),
@@ -258,7 +324,7 @@ priv fn read_border(mut c: Config, v: toml.Value) {
                     .None => c.warnings.push("border.color: use 'accent' or a color such as '#7aa2f7'"),
                 },
             },
-            _ => c.warnings.push("border.${e.key} is not supported"),
+            _ => c.warnings.push("border.${e.key} is not a setting"),
         }
     }
 }
@@ -284,86 +350,82 @@ pub fn color_of(text: str) -> Option<u32> {
     if out & 255 == 0 { .None } else { .Some(out) }
 }
 
-priv fn gap_rule(v: Option<toml.Value>) -> GapRule {
-    let .Some(value) = v else { return same(0.0) }
-    let .Array(items) = value else { return same(number(value) ?? 0.0) }
-    let rule = same(0.0)
+/// One command or a list of them.
+priv fn commands(name: str, v: toml.Value, mut warnings: Vec<str>) -> Vec<Command> {
+    let out: Vec<Command> = []
+    let texts = strings(.Some(v.clone()))
+    if texts.is_empty() && !(v is .Array(_)) { warnings.push("$name: use a command in quotes, or a list of them") }
+    for text in texts {
+        match try parse_command(text) {
+            .Ok(cmd) => out.push(cmd),
+            .Err(e) => warnings.push(e.why.clone()),
+        }
+    }
+    out
+}
+
+/// The strings of a value that is one string or a list of them.
+priv fn strings(v: Option<toml.Value>) -> Vec<str> {
+    match v {
+        .Some(.Str(s)) => [s.clone()],
+        .Some(.Array(items)) => {
+            let out: Vec<str> = []
+            for item in items { if item is .Str(s) { out.push(s.clone()) } }
+            out
+        },
+        _ => [],
+    }
+}
+
+priv fn read_keys(mut c: Config, name: str, path: str, v: toml.Value) {
+    let mode = KeyMode { name: name.clone(), bindings: [] }
+    for e in c.section(path, v) {
+        let list = commands(e.key, e.value, mut c.warnings)
+        match parse_chord(e.key) {
+            .Some(chord) => if !list.is_empty() { mode.bindings.push(Binding { chord, commands: list }) },
+            .None => c.warnings.push("${e.key}: unknown key"),
+        }
+    }
+    c.modes.push(move mode)
+}
+
+priv fn read_rules(mut c: Config, v: toml.Value) {
+    let .Array(items) = v else {
+        c.warnings.push("rules: start each rule with [[rules]]")
+        return
+    }
     for item in items {
-        match item.get("monitor") {
-            .Some(.Table(entries)) => {
-                for e in entries { rule.monitors.push((e.key.clone(), number(e.value) ?? 0.0)) }
-            },
-            _ => rule.fallback = number(item) ?? 0.0,
+        match try read_rule(item) {
+            .Ok(rule) => c.rules.push(rule),
+            .Err(e) => c.warnings.push("a window rule is skipped: ${e.why}"),
+        }
+    }
+}
+
+/// Any mistake drops the whole rule: without one of its conditions it would match other windows too.
+priv fn read_rule(item: toml.Value) -> WindowRule fails { BadConfig } {
+    let .Table(entries) = item else { fail BadConfig { why: "it has no settings" } }
+    let rule = WindowRule { app_id: "", app_name: .None, title: .None, float: .None, workspace: "" }
+    for e in entries {
+        match (e.key, e.value) {
+            ("app", .Str(s)) => rule.app_id = s.clone(),
+            ("app-name", .Str(s)) => rule.app_name = .Some(pattern(s)?),
+            ("title", .Str(s)) => rule.title = .Some(pattern(s)?),
+            ("float", .Bool(b)) => rule.float = .Some(b),
+            ("workspace", .Str(s)) => rule.workspace = s.clone(),
+            ("workspace", .Int(n)) => rule.workspace = "$n",
+            ("app" | "app-name" | "title" | "float" | "workspace", _) => fail BadConfig { why: "${e.key} has the wrong kind of value" },
+            _ => fail BadConfig { why: "${e.key} is not a setting" },
         }
     }
     rule
 }
 
-/// One command or a list of them.
-priv fn commands(v: toml.Value, mut warnings: Vec<str>) -> Vec<Command> {
-    let out: Vec<Command> = []
-    match v {
-        .Str(s) => add_command(s, mut out, mut warnings),
-        .Array(items) => {
-            for item in items {
-                if item is .Str(s) { add_command(s, mut out, mut warnings) }
-            }
-        },
-        _ => {},
+/// Matches anywhere in a text, without regard to case.
+priv fn pattern(text: str) -> regex.Matcher fails { BadConfig } {
+    regex.Matcher.compile("(?i:$text)", regex.CompileOptions {}) catch {
+        e => fail BadConfig { why: "pattern '$text': ${e.why}" }
     }
-    out
-}
-
-priv fn add_command(text: str, mut out: Vec<Command>, mut warnings: Vec<str>) {
-    match try parse_command(text) {
-        .Ok(cmd) => out.push(cmd),
-        .Err(e) => warnings.push(e.why.clone()),
-    }
-}
-
-priv fn read_modes(mut c: Config, v: toml.Value) {
-    let .Table(modes) = v else { return }
-    for m in modes {
-        let mode = KeyMode { name: m.key.clone(), bindings: [] }
-        if m.value.get("binding") is .Some(.Table(entries)) {
-            for e in entries {
-                let list = commands(e.value, mut c.warnings)
-                match parse_chord(e.key) {
-                    .Some(chord) => if !list.is_empty() { mode.bindings.push(Binding { chord, commands: list }) },
-                    .None => c.warnings.push("${e.key}: unknown key"),
-                }
-            }
-        }
-        c.modes.push(move mode)
-    }
-}
-
-priv fn read_rules(mut c: Config, v: toml.Value) {
-    let .Array(items) = v else { return }
-    for item in items {
-        let cond = item.get("if") ?? toml.Value.Table([])
-        // A rule with a broken pattern is dropped: without the condition it would match every window.
-        let app_name = try pattern(cond.get_str("app-name-regex-substring"))
-        let title = try pattern(cond.get_str("window-title-regex-substring"))
-        if app_name is .Err(e) { c.warnings.push(e.why.clone()) }
-        if title is .Err(e) { c.warnings.push(e.why.clone()) }
-        if app_name.is_err() || title.is_err() { continue }
-        c.rules.push(WindowRule {
-            app_id: cond.get_str("app-id") ?? ""
-            app_name: app_name.ok() ?? .None
-            title: title.ok() ?? .None
-            commands: commands(item.get("run") ?? toml.Value.Array([]), mut c.warnings)
-        })
-    }
-}
-
-/// AeroSpace matches these without regard to case.
-priv fn pattern(text: Option<str>) -> Option<regex.Matcher> fails { BadConfig } {
-    let .Some(t) = text else { return .None }
-    let m = regex.Matcher.compile("(?i:$t)", regex.CompileOptions {}) catch {
-        e => fail BadConfig { why: "pattern '$t': ${e.why}" }
-    }
-    .Some(move m)
 }
 
 pub fn WindowRule.applies(r: WindowRule, w: WindowInfo) -> bool {

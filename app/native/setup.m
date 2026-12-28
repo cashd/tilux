@@ -354,7 +354,7 @@ static void page_start(void) {
                     [line stringByAppendingFormat:@"\n%d %@ skipped. Settings > General lists them.", skipped, skipped == 1 ? @"setting is" : @"settings are"];
             words(line, 13, NSFontWeightRegular, TextMuted, 8);
         } else {
-            words(broken.length ? @"Your AeroSpace file has a mistake, so Tilux starts with its own shortcuts. Your windows will move side by side."
+            words(broken.length ? @"Your old config file has a mistake, so Tilux starts with its own shortcuts. Your windows will move side by side."
                                 : @"Your windows will move side by side.\nThese keys switch workspaces:",
                 13, NSFontWeightRegular, TextMuted, 8);
             uint32_t mods = [new_modifier() isEqual:@"alt"] ? ModAlt : ModCtrl | ModAlt;
