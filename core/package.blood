@@ -3,6 +3,6 @@ Package {
     caps: []
     deps: [
         Dep { name: "toml", source: .Blood },
-        Dep { name: "regex", source: .Blood },
     ]
+    test_deps: [Dep { name: "regex", source: .Blood }]
 }

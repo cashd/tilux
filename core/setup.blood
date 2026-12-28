@@ -9,6 +9,8 @@ pub fn starter_config(mods: str) -> str fails { BadEdit } {
 # Tilux settings. Change them here or in the Settings window.
 # Every setting and command: https://github.com/cashd/tilux/blob/main/docs/config.md
 
+version = $CONFIG_VERSION
+
 [gaps]
 windows = 8
 edges = 8

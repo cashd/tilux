@@ -259,7 +259,7 @@ priv fn Wm.tidy(mut wm: Wm) {
 /// Starts managing a window. With `by_place` it joins the workspace of the display it is on, which
 /// is how the windows that were open before Tilux started are sorted. An app that was just launched
 /// goes back to the workspace it belongs to. Its later windows open where the person is.
-pub fn Wm.add_window(mut wm: Wm, move info: WindowInfo, by_place: bool, now: u64) {
+pub fn Wm.add_window(mut wm: Wm, move info: WindowInfo, by_place: bool, now: u64) needs { Patterns } {
     let id = info.id
     if wm.wins.contains(id) || wm.screens.is_empty() { return }
     let name = wm.focus.clone()

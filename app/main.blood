@@ -35,7 +35,7 @@ priv fn start() -> u8 needs { Mac, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
     let blank = false
     let broken = ""
     if given || (std.sys.Fs.exists(path) ?? true) {
-        match try load(path) {
+        match try load(path, first != "--check") {
             .Ok(c) => config = c,
             .Err(e) => {
                 say("$path: ${e.why}")
@@ -81,14 +81,50 @@ priv fn start() -> u8 needs { Mac, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
 
 priv fn say(line: str) needs { std.sys.Stdio } { std.sys.Stdio.eprintln(line) }
 
-priv fn load(path: str) -> core.Config needs { Mac, std.sys.Fs } fails { core.BadConfig } {
+/// Reads a config file. One in an older version of the format is upgraded first, in the file too when `may_write`.
+priv fn load(path: str, may_write: bool) -> core.Config needs { Mac, std.sys.Fs } fails { core.BadConfig } {
     let text = std.sys.Fs.read_text(path) catch { _ => fail core.BadConfig { why: "cannot be read" } }
-    let config = core.parse_config(text)?
-    if config.allow_exec && Mac.only_mine(path) == 0 {
+    let problem = ""
+    let now = core.upgrade_config(text) catch { e => {
+        problem = "version: this file could not be upgraded, so it stays as it is. ${e.why}"
+        text.clone()
+    } }
+    let config = core.parse_config(now)?
+    provide { MacPatterns } { config.check_patterns() }
+    let doubtful = config.allow_exec && Mac.only_mine(path) == 0
+    if now != text {
+        // Writing the file would make it look like the person's own.
+        if doubtful {
+            problem = "version: this file is not upgraded, because another user could change it"
+        } else if !may_write {
+            problem = "version: Tilux upgrades this file when it starts, and keeps a copy"
+        } else if (try upgrade_file(path, text, now)).is_err() {
+            problem = "version: the upgraded file could not be saved, so the old one stays"
+        }
+    }
+    if !problem.is_empty() { config.warnings.push(problem) }
+    if doubtful {
         config.allow_exec = false
         config.warnings.push("general.allow-run: another user could change this file or a folder above it")
     }
     config
+}
+
+/// Puts `now` in the place of `old`, after a copy of the old file is safe next to it, such as `config.v1.toml`.
+/// The file itself changes in one step, so it is always either the old one or the new one.
+priv fn upgrade_file(path: str, old: str, now: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let stem = if path.ends_with(".toml") { path[0..path.len() - 5].clone() } else { path.clone() }
+    let version = core.config_version(old)
+    let copy = "$stem.v$version.toml"
+    // An earlier copy with other settings stays too.
+    let n: u64 = 2
+    while std.sys.Fs.exists(copy)? {
+        if (std.sys.Fs.read_text(copy) ?? "") == old { break }
+        copy = "$stem.v$version-$n.toml"
+        n += 1
+    }
+    save(copy, old)?
+    save(path, now)?
 }
 
 /// Makes the first config file from an older one and answers with its settings. `.None` means that there is no
@@ -99,14 +135,16 @@ priv fn move_older(home: str, to: str, only_show: bool) -> Option<core.Config> n
         let from = "$home${name[1..]}"
         if !(std.sys.Fs.exists(from) ?? false) { continue }
         let old = std.sys.Fs.read_text(from) catch { _ => fail core.BadConfig { why: "$name: cannot be read" } }
-        let moved = core.move_aerospace(old, name, Mac.only_mine(from) != 0) catch { e => fail core.BadConfig { why: "$name: ${e.why}" } }
+        let moved = provide { MacPatterns } {
+            core.move_aerospace(old, name, Mac.only_mine(from) != 0) catch { e => fail core.BadConfig { why: "$name: ${e.why}" } }
+        }
         if only_show {
             say("Tilux would write this to $to:\n\n${moved.text}")
             return .Some(core.Config.empty())
         }
         if (try save(to, moved.text)).is_err() { fail core.BadConfig { why: "$to: cannot be written" } }
         say("moved $name over to $to")
-        let config = load(to)?
+        let config = load(to, true)?
         for line in moved.skipped { config.warnings.push(line.clone()) }
         return .Some(config)
     }
@@ -152,7 +190,7 @@ priv fn manage(move config: core.Config, move source: Source, kept: str, timing:
         let rect = core.Rect { x: event.x, y: event.y, w: event.w, h: event.h }
         fx.clear()
         match event.kind {
-            1 => wm.add_window(describe(event, text), event.flags & 2 != 0, now),
+            1 => provide { MacPatterns } { wm.add_window(describe(event, text), event.flags & 2 != 0, now) },
             2 => {
                 wm.remove_window(event.id, mut fx, now)
                 if event.flags & 1 != 0 { wm.forget_window(event.id) }
@@ -308,7 +346,7 @@ priv fn panel_rows(list: Vec<core.Summary>) -> str {
 }
 
 priv fn reload(mut wm: core.Wm, mut s: Source) needs { Mac, std.sys.Fs, std.sys.Stdio } {
-    match try load(s.path) {
+    match try load(s.path, true) {
         .Ok(c) => {
             for w in c.warnings { say("  skipped: $w") }
             let known: Vec<str> = if wm.config.allow_exec { wm.config.exec_lines() } else { [] }

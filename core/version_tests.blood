@@ -1,0 +1,65 @@
+namespace core
+
+// Made-up steps, because the format is still at its first version.
+fn step(text: str, from: i64) -> Result<str, BadEdit> {
+    match from {
+        1 => try rename_setting(text, ["gaps", "outside"], "edges"),
+        2 => if text.contains("windows = '9'") {
+            .Err(BadEdit { why: "The size is a text." })
+        } else {
+            try rename_setting(text, ["keys", "alt-h"], "alt-left")
+        },
+        _ => .Err(BadEdit { why: "There is no such step." }),
+    }
+}
+
+const OLD: str = """
+# mine
+version = 1 # as it was
+[gaps]
+    outside = 9   # a bit more
+[keys]
+alt-h = "focus left" # vim
+"""
+
+test "every version has a step to the next" {
+    for from in 1..CONFIG_VERSION { assert next_version("", from).is_ok() }
+}
+
+test "an upgrade takes every step, and keeps comments and order" {
+    let out = upgrade_with(OLD, 3, step)?
+    assert out == OLD.replace("version = 1", "version = 3").replace("outside", "edges").replace("alt-h", "alt-left")
+    assert upgrade_with(out, 3, step)? == out
+}
+
+test "an upgrade starts at the version of the file" {
+    let out = upgrade_with(OLD.replace("version = 1", "version = 2"), 3, step)?
+    assert out.contains("outside") && out.contains("alt-left") && out.contains("version = 3 # as it was")
+}
+
+test "a file without a version is the oldest" {
+    let out = upgrade_with("[gaps]\noutside = 9\n", 2, step)?
+    assert out == "version = 2\n[gaps]\nedges = 9\n"
+}
+
+test "a step that fails leaves nothing half done" {
+    let bad = OLD.replace("outside = 9", "outside = 9\nwindows = '9'")
+    assert (try upgrade_with(bad, 3, step)).is_err()
+}
+
+test "a newer or odd version is never upgraded or edited over" {
+    for text in ["version = 9\n[gaps]\nedges = 4\n", "version = 'x'\n[gaps]\nedges = 4\n", "version = 0\n[gaps]\nedges = 4\n"] {
+        assert upgrade_with(text, 2, step)? == text
+        let c = parse_config(text)?
+        assert c.warnings.len() == 1 && c.top.fallback == 4.0
+        assert (try edit_config(text, "gap\t\tedges\t5")).is_err()
+    }
+}
+
+test "every file that Tilux writes has the current version" {
+    let mark = "version = $CONFIG_VERSION\n"
+    assert starter_config("alt")?.contains(mark)
+    assert moved(AEROSPACE)?.text.contains(mark)
+    assert edit_config("", "gap\t\tedges\t5")?.starts_with(mark)
+    assert upgrade_config(OLD)? == OLD
+}

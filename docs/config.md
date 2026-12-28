@@ -5,6 +5,8 @@ comments. After an edit by hand, choose **Reload** in Settings > General or use 
 you the rest of the file: Tilux skips that line, and `tilux --check` names it.
 
 ```toml
+version = 1
+
 [gaps]
 windows = 8
 edges = 8
@@ -135,6 +137,18 @@ allow-run = false                 # lets the run command start shell commands
 `run` is off at first, because macOS treats what it starts as Tilux, with Tilux's access. With `allow-run = true`,
 Tilux prints every command it may run when it starts, and refuses when another user could change the config file or a folder above it.
 A command that sends Apple events to another app may be blocked, because Tilux does not have that entitlement.
+
+## Versions
+
+`version` says which version of this format the file is in. Tilux writes it, so leave it as it is. A file without it counts
+as version 1.
+
+When a later Tilux changes the format, it upgrades an older file when it starts or reloads. Your comments and the order of the file stay, and
+the old file is kept next to it, for example as `config.v1.toml`. When an upgrade fails, the file stays as it was
+and Settings > General says why.
+
+An older Tilux reads what it knows from a newer file, and does not change it. To go back to an older Tilux for good, put
+the kept copy back.
 
 ## Coming from AeroSpace
 
