@@ -1,4 +1,5 @@
 import { html } from "hono/html";
+import { demo } from "./demo.js";
 import { allReleases, type Release } from "./releases.js";
 import { conditions, type Stat, stats } from "./stats.js";
 
@@ -69,7 +70,7 @@ export function home(releases: Release[] | null): Html {
         </p>
         ${download(releases)}
       </section>
-      ${desktop()} ${measurements()} ${versions(releases)}
+      ${demo()} ${explanations()} ${measurements()} ${versions(releases)}
     `,
   );
 }
@@ -98,75 +99,35 @@ function download(releases: Release[] | null): Html {
       </div>
     `;
   }
-  if (releases) {
-    return html`
-      <div class="download">
-        <p class="button soon">Download coming soon</p>
-        <p class="small">${needs}. Can't wait? <a href="${source}#start">Build it from source</a>.</p>
-      </div>
-    `;
-  }
-  // The list could not be loaded, but /download may still know the way.
+  // Before the first release there is nothing to download, and the list of versions says so.
   return html`
     <div class="download">
-      <a class="button" href="/download">Download for Mac</a>
+      <a class="button" href="${releases ? "#versions" : "/download"}">Download for Mac</a>
       <p class="small">${needs}.</p>
     </div>
   `;
 }
 
-// The demo works without JavaScript: radio buttons pick the workspace and the window with the focus.
-// demo.js adds the number keys.
-function desktop(): Html {
+function explanations(): Html {
   return html`
-    <section class="desktop" aria-label="Try it">
-      <fieldset class="menubar">
-        <legend>Workspace</legend>
-        ${[1, 2, 3].map(
-          (n) => html`
-            <label>
-              <input type="radio" name="workspace" value="${n}" aria-label="Workspace ${n}" ${n === 1 ? "checked" : ""}>
-              ${n}
-            </label>
-          `,
-        )}
-      </fieldset>
-      <div class="workspace tall-left">
-        ${pane(1, "Windows tile themselves", "Open an app and it takes its place next to the others. Close it and they fill the gap. Nothing overlaps and nothing needs dragging.", true)}
-        ${pane(1, "One has the focus", "Click a window to focus it, or use the keyboard.")}
-        ${pane(1, html`Now <span class="with-keys">press</span><span class="with-touch">tap</span> 2`, "On your Mac it is Option and 2.")}
+    <section class="points">
+      <div>
+        <h2>A switch only moves windows</h2>
+        <p>Hidden windows already have the size they will need, so apps don't have to lay out their content again.</p>
       </div>
-      <div class="workspace columns">
-        ${pane(2, "This one was waiting", "A hidden window already has the size it will need. A switch only moves windows and never resizes them, so apps don't have to lay out their content again.", true)}
-        ${pane(2, "Apps remember their place", "Restart Tilux and every window returns to its workspace. Restart your Mac and each app opens on the one where you last used it.")}
+      <div>
+        <h2>Apps remember their place</h2>
+        <p>Restart Tilux and every window returns to its workspace. Restart your Mac and each app opens where you last used it.</p>
       </div>
-      <div class="workspace tall-right">
-        ${pane(3, "Coming from AeroSpace?", "The first start moves your settings over and leaves your old file as it is. New here? A short guided setup gives you a first set of shortcuts.")}
-        ${pane(3, "Nothing goes online", "Tilux has no code that uses the network. It receives only your shortcuts, not your other typing.")}
-        ${pane(3, "A plain text file", html`<pre>${config}</pre>`, true)}
+      <div>
+        <h2>Coming from AeroSpace?</h2>
+        <p>The first start moves your settings over and leaves your old file as it is. New here? A short setup gives you a first set of shortcuts.</p>
+      </div>
+      <div>
+        <h2>Nothing goes online</h2>
+        <p>Tilux has no code that uses the network. It receives only your shortcuts, not your other typing.</p>
       </div>
     </section>
-  `;
-}
-
-const config = `[gaps]
-windows = 8
-edges = 8
-
-[keys]
-alt-h = "focus left"
-alt-l = "focus right"
-alt-1 = "workspace 1"
-alt-2 = "workspace 2"
-alt-shift-2 = "send 2"`;
-
-function pane(workspace: number, title: string | Html, text: string | Html, focused = false): Html {
-  return html`
-    <label class="window">
-      <input type="radio" name="focus-${workspace}" ${focused ? "checked" : ""}>
-      <h2>${title}</h2>
-      <div>${text}</div>
-    </label>
   `;
 }
 
@@ -192,7 +153,7 @@ function measurements(): Html {
 function comparison(stat: Extract<Stat, { unit: string }>): Html {
   const max = Math.max(stat.tilux, stat.aerospace);
   const bar = (name: string, value: number) => html`
-    <p class="bar">
+    <p class="meter">
       <span>${name}</span>
       <svg aria-hidden="true"><rect width="${(100 * value) / max}%" height="100%" rx="7"></rect></svg>
       <b>${value} ${stat.unit}</b>
