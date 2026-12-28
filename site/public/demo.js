@@ -1,63 +1,38 @@
-// The demo switches workspaces by itself until someone uses it. 1, 2 and 3 work too.
+// The demo works without this. It adds the number keys, the Dock, and the menus of the app with the focus.
 const demo = document.querySelector(".demo");
 if (demo) {
-  const workspaces = [...demo.querySelectorAll('[name="workspace"]')];
-  const appName = demo.querySelector("[data-app]");
-  const button = demo.querySelector("[data-play]");
-  let timer;
+  const pick = (name, value) => demo.querySelector(`[name="${name}"][value="${value}"]`);
+  const checked = (name) => demo.querySelector(`[name="${name}"]:checked`);
+  const panel = demo.querySelector(".tilux");
 
-  const showApp = () => {
-    const current = workspaces.find((input) => input.checked).value;
-    appName.textContent = demo.querySelector(`[name="focus-${current}"]:checked`).value;
-  };
-  const go = (index) => {
-    workspaces[index].checked = true;
-    showApp();
-  };
-  const pause = () => {
-    clearInterval(timer);
-    timer = undefined;
-  };
-  const play = () => {
-    pause();
-    timer = setInterval(() => go((workspaces.findIndex((input) => input.checked) + 1) % workspaces.length), 2400);
-  };
-
-  let wanted = !matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let visible = false;
   const update = () => {
-    button.textContent = wanted ? "Pause" : "Play";
-    if (wanted && visible) play();
-    else pause();
+    const app = checked(`focus-${checked("workspace").value}`);
+    demo.querySelector("[data-app]").textContent = app.value;
+    demo.querySelector("[data-menus]").textContent = app.dataset.menus;
+    panel.open = false;
   };
-  const takeOver = () => {
-    wanted = false;
+  const go = (workspace) => {
+    pick("workspace", workspace).checked = true;
     update();
   };
 
-  button.hidden = false;
-  button.addEventListener("click", () => {
-    wanted = !wanted;
-    update();
+  demo.addEventListener("change", update);
+  demo.querySelector(".dock").addEventListener("click", (event) => {
+    const app = event.target.closest("[data-open]")?.dataset.open;
+    if (!app) return;
+    const focus = demo.querySelector(`[name^="focus-"][value="${app}"]`);
+    focus.checked = true;
+    go(focus.name.at(-1));
   });
-  demo.addEventListener("change", () => {
-    takeOver();
-    showApp();
+  document.addEventListener("click", (event) => {
+    if (!panel.contains(event.target)) panel.open = false;
   });
   addEventListener("keydown", (event) => {
     if (event.metaKey || event.ctrlKey || event.repeat) return;
+    if (event.key === "Escape") panel.open = false;
     // `code`, because Option turns the digits into other characters.
     const digit = /^(?:Digit|Numpad)([123])$/.exec(event.code)?.[1];
-    if (!digit) return;
-    takeOver();
-    go(digit - 1);
+    if (digit) go(digit);
   });
-  new IntersectionObserver(
-    ([entry]) => {
-      visible = entry.isIntersecting;
-      update();
-    },
-    { threshold: 0.4 },
-  ).observe(demo);
-  showApp();
+  update();
 }

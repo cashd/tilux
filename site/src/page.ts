@@ -30,6 +30,7 @@ function layout(title: string, main: Html): Html {
     <link rel="icon" href="/icon.svg" type="image/svg+xml">
     <link rel="preload" href="/rubik.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/style.css">
+    <link rel="stylesheet" href="/demo.css">
     <script src="/demo.js" defer></script>
   </head>
   <body>
