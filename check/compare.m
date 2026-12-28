@@ -1,13 +1,18 @@
 // Helps scripts/compare.sh. It is not part of Tilux.
 //
-//   Compare window TITLE COLOR                    shows one plain window until it is stopped
+//   Compare window TITLE COLOR                    shows one plain window until it is stopped, and writes down
+//                                                 every time it moves or changes size
 //   Compare clock                                 checks that the processor time below is in the right unit
 //   Compare idle PID SAMPLES SECONDS              reads what a process uses, SAMPLES times with SECONDS between
 //   Compare series PID WARM_UP SWITCHES WINDOW_PID...
-//                                                 presses alt-2 and alt-1 in turn, and writes where the windows are
+//                                                 presses alt-2 and alt-1 in turn, and writes when, and where
+//                                                 macOS says the windows are before and after
 //
 // It knows nothing about the window manager under test, so that every one is measured the same way. It only
 // writes down what it sees. check/compare.py works out the results.
+//
+// The windows keep the time themselves, because asking macOS for their places over and over slows down the very
+// switches that are measured, and leaves gaps of more than 10 ms on a small Mac.
 #import <AppKit/AppKit.h>
 #import <Carbon/Carbon.h>
 #import <libproc.h>
@@ -34,6 +39,17 @@ static int show_window(NSString *title, uint32_t color) {
     window.collectionBehavior = NSWindowCollectionBehaviorFullScreenPrimary;
     window.title = title;
     window.backgroundColor = [NSColor colorWithSRGBRed:(color >> 16) / 255.0 green:(color >> 8 & 0xff) / 255.0 blue:(color & 0xff) / 255.0 alpha:1];
+    // The frame counts down from the top of the display, like the ones from macOS below.
+    void (^moved)(NSNotification *) = ^(NSNotification *note) {
+        double time = now_ms();
+        NSRect now = ((NSWindow *)note.object).frame;
+        printf("moved %.3f %d,%.0f,%.0f,%.0f,%.0f\n", time, getpid(), NSMinX(now), NSMaxY(NSScreen.screens.firstObject.frame) - NSMaxY(now), NSWidth(now),
+            NSHeight(now));
+        fflush(stdout);
+    };
+    for (NSNotificationName name in @[NSWindowDidMoveNotification, NSWindowDidResizeNotification]) {
+        [NSNotificationCenter.defaultCenter addObserverForName:name object:window queue:nil usingBlock:moved];
+    }
     [window makeKeyAndOrderFront:nil];
     // In case nobody is left to stop it.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 600 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ exit(0); });
@@ -126,8 +142,7 @@ static int run_series(pid_t manager, int warm_up, int switches, NSSet<NSNumber *
         if (i == warm_up) alive = print_usage("before", manager);
         BOOL second = i % 2 == 0;
         printf("%s %d\n", i < warm_up ? "warm-up" : "switch", second ? 2 : 1);
-        NSString *last = window_frames(pids);
-        printf("frames %.3f %s\n", now_ms(), last.UTF8String);
+        printf("frames %.3f %s\n", now_ms(), window_frames(pids).UTF8String);
         CGKeyCode key = second ? kVK_ANSI_2 : kVK_ANSI_1;
         press(source, kVK_Option, YES, kCGEventFlagMaskAlternate);
         double pressed = now_ms();
@@ -136,21 +151,8 @@ static int run_series(pid_t manager, int warm_up, int switches, NSSet<NSNumber *
         press(source, kVK_Option, NO, 0);
         printf("press %.3f\n", pressed);
         // Not the same pause each time, so that the presses do not fall in step with the display.
-        double end = pressed + 700 + i * 37 % 100, previous = pressed, gap = 0;
-        while (previous < end) {
-            @autoreleasepool {
-                NSString *frames = window_frames(pids);
-                double time = now_ms();
-                gap = MAX(gap, time - previous);
-                previous = time;
-                if (![frames isEqualToString:last]) {
-                    printf("frames %.3f %s\n", time, frames.UTF8String);
-                    last = frames;
-                }
-            }
-            usleep(500);
-        }
-        printf("end %.3f %.3f\n", previous, gap);
+        usleep((useconds_t)(700 + i * 37 % 100) * 1000);
+        printf("frames %.3f %s\n", now_ms(), window_frames(pids).UTF8String);
     }
     CFRelease(source);
     return alive && print_usage("after", manager) ? 0 : fail("The window manager is gone.");

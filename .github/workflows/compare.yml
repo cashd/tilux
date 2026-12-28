@@ -38,6 +38,9 @@ jobs:
           PAIRS: ${{ inputs.pairs }}
       - if: always()
         run: if [ -f build/compare/summary.md ]; then cat build/compare/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+      # The same numbers as in the upload, for who can only read the log.
+      - if: always()
+        run: tail -n +1 build/compare/runs/*.txt
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

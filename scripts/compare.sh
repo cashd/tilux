@@ -4,7 +4,7 @@
 # should not be used. `scripts/bundle.sh` has to run first.
 #
 # Both get two workspaces with two plain windows each, the same gaps and the same key presses. Neither is asked
-# how fast it is: check/compare.m reads the positions of the windows from macOS.
+# how fast it is: the test windows of check/compare.m write down when they move.
 #
 # It takes over the screen and the keyboard and replaces config.toml, so it refuses to run outside CI. The Mac
 # has to let this shell use Accessibility, as GitHub's runners do.
@@ -148,13 +148,13 @@ run() {
     one=
     two=
     for color in 3b6ea5 4f8a5b; do
-        "$work/Compare1.app/Contents/MacOS/Compare" window "Compare 1" "$color" > /dev/null 2>&1 &
+        "$work/Compare1.app/Contents/MacOS/Compare" window "Compare 1" "$color" > "$work/moves-1-$color" 2> /dev/null &
         one="$one $!"
         windows="$windows $!"
         sleep 1
     done
     for color in a5563b 8a4f7d; do
-        "$work/Compare2.app/Contents/MacOS/Compare" window "Compare 2" "$color" > /dev/null 2>&1 &
+        "$work/Compare2.app/Contents/MacOS/Compare" window "Compare 2" "$color" > "$work/moves-2-$color" 2> /dev/null &
         two="$two $!"
         windows="$windows $!"
         sleep 1
@@ -170,6 +170,7 @@ run() {
     fi
     screencapture -x "$file.png" 2> /dev/null || true
     stop
+    cat "$work"/moves-* >> "$file"
     sleep 3
 }
 

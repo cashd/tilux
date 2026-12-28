@@ -29,8 +29,8 @@ does not come back to its place. The Tilux you use is paused meanwhile. Your own
 ## Comparison with AeroSpace
 
 The "Compare with AeroSpace" workflow runs `scripts/compare.sh` on a GitHub Mac when someone starts it by hand. It
-measures memory, processor time, switch time and app size of both, in turns and in the same way, and says so when the Mac
-was too busy for results worth using. Quote its numbers with the versions, Mac and macOS version it prints. AeroSpace's
+measures memory, processor time, switch time and app size of both, in turns and in the same way, and says so when the
+results are not worth using. Quote its numbers with the versions, Mac and macOS version it prints. AeroSpace's
 version and hash are at the top of the script.
 
 ## Where things go

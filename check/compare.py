@@ -15,8 +15,9 @@ APPS = {"tilux": "Tilux", "aerospace": "AeroSpace"}
 COLUMNS, ROWS = 64, 40
 # How much of the display may differ before it counts: a parked window leaves a sliver on the screen.
 SLIVER = 0.02
-# A longer pause than this between two looks at the windows makes the time of a switch too rough.
-LONGEST_GAP_MS = 10
+# How far apart the typical switches of two runs of one app may be, as a factor. More means that something else
+# than the app decided the result.
+LARGEST_DRIFT = 1.5
 
 
 def parse_frames(words):
@@ -30,6 +31,7 @@ def parse_frames(words):
 def parse_run(text):
     """One run: which windows are on which workspace, the readings while idle, and every switch."""
     run = {"workspaces": {}, "idle": [], "switches": [], "area": None}
+    moves = []
     switch = None
     for line in text.splitlines():
         kind, *words = line.split()
@@ -51,10 +53,18 @@ def parse_run(text):
             switch["states"].append((float(words[0]), parse_frames(words[1:])))
         elif kind == "press":
             switch["press"] = float(words[0])
-        elif kind == "end":
-            switch["end"], switch["gap"] = float(words[0]), float(words[1])
+        elif kind == "moved":
+            moves.append((float(words[0]), parse_frames(words[1:])))
         else:
             raise ValueError(f"unknown line: {line}")
+    moves.sort(key=lambda move: move[0])
+    for switch in run["switches"]:
+        # From what macOS said before the press, through every move the windows wrote down.
+        first, (switch["end"], switch["reported"]) = switch["states"]
+        switch["states"] = [first]
+        for time, frame in moves:
+            if switch["press"] <= time <= switch["end"]:
+                switch["states"].append((time, switch["states"][-1][1] | frame))
     return run
 
 
@@ -80,6 +90,11 @@ def judge_switch(switch, run):
     """
     arriving = run["workspaces"][switch["to"]]
     share = 1 / (COLUMNS * ROWS)
+    # A window that macOS shows elsewhere than the window itself says cannot be timed.
+    for pid in arriving:
+        said, reported = switch["states"][-1][1].get(pid), switch["reported"].get(pid)
+        if not said or not reported or any(abs(a - b) > 1 for a, b in zip(said, reported)):
+            return None
     states = []
     for time, frames in switch["states"]:
         new = covered([frame for pid, frame in frames.items() if pid in arriving], run["area"])
@@ -87,7 +102,7 @@ def judge_switch(switch, run):
         places = {pid: frames.get(pid) for pid in arriving}
         states.append({"time": time, "places": places, "new": len(new) * share, "old": len(old) * share, "any": len(new | old) * share})
     first, last = states[0], states[-1]
-    if last["new"] < 0.8 or last["old"] > SLIVER or None in last["places"].values() or first["old"] < 0.8:
+    if last["new"] < 0.8 or last["old"] > SLIVER or first["old"] < 0.8:
         return None
 
     def since(settled):
@@ -117,7 +132,6 @@ def judge_run(run):
     idle, before, after = run["idle"], run["before"], run["after"]
     return {
         "missed": len(judged) - len(good),
-        "rough": sum(switch["gap"] > LONGEST_GAP_MS for switch in run["switches"]),
         "in_place": [switch["in_place"] for switch in good],
         "done": [switch["done"] for switch in good],
         "bare": [switch["bare"] for switch in good],
@@ -163,8 +177,9 @@ def summarize(about_text, runs):
             total = run["missed"] + len(run["done"])
             if run["missed"]:
                 problems.append(f"{name}, run {number}: {run['missed']} of {total} switches did not end with the right windows on the screen.")
-            if run["rough"] > total * 0.05:
-                problems.append(f"{name}, run {number}: the Mac was too busy to time {run['rough']} of {total} switches well.")
+        typical = [statistics.median(run["done"]) for run in runs[app] if run["done"]]
+        if typical and max(typical) > min(typical) * LARGEST_DRIFT:
+            problems.append(f"{name}: a typical switch took {min(typical):.1f} ms in one run and {max(typical):.1f} ms in another.")
     if len({len(runs[app]) for app in APPS}) > 1:
         problems.append("The apps did not run equally often.")
     for key, _, unit in METRICS:
@@ -195,7 +210,7 @@ def table(results):
         "",
         f"{about['model']}, {about['chip']}, macOS {about['macos']}. {about['windows']} plain windows on {about['workspaces']} workspaces.",
         "",
-        "Times are for window positions as macOS reports them, not for pixels on the display. "
+        "Times are for when the test windows were moved, not for pixels on the display. "
         "The processor time is that of the window manager alone, not what it causes in macOS or other apps.",
     ]
     return "\n".join(lines) + "\n"
