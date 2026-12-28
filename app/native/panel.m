@@ -19,7 +19,11 @@ static NSString *rows_text = @"";
 static id outside_monitor;
 
 static void close_panel(void) {
+    if (!panel) return;
     [panel orderOut:nil];
+    // The next one is built from scratch anyway, and this one holds the icons of all apps.
+    tl_let_go(panel);
+    panel = nil;
     if (outside_monitor) [NSEvent removeMonitor:outside_monitor];
     outside_monitor = nil;
 }
@@ -214,23 +218,20 @@ static void refresh(void) {
 }
 
 void tl_panel_toggle(NSStatusBarButton *button) {
-    if (panel.visible) {
+    if (panel) {
         close_panel();
         return;
     }
-    if (!panel) {
-        panel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, Narrowest, 100)
-                                           styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
-                                             backing:NSBackingStoreBuffered
-                                               defer:YES];
-        panel.level = NSPopUpMenuWindowLevel;
-        panel.opaque = NO;
-        panel.backgroundColor = NSColor.clearColor;
-        panel.hasShadow = YES;
-        panel.releasedWhenClosed = NO;
-        panel.animationBehavior = NSWindowAnimationBehaviorNone;
-        panel.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
-    }
+    panel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, Narrowest, 100) styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
+                                         backing:NSBackingStoreBuffered
+                                           defer:YES];
+    panel.level = NSPopUpMenuWindowLevel;
+    panel.opaque = NO;
+    panel.backgroundColor = NSColor.clearColor;
+    panel.hasShadow = YES;
+    panel.releasedWhenClosed = NO;
+    panel.animationBehavior = NSWindowAnimationBehaviorNone;
+    panel.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
     refresh();
     NSRect item = button.window.frame;
     NSRect screen = (button.window.screen ?: NSScreen.mainScreen).visibleFrame;

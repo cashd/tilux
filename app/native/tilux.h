@@ -6,6 +6,9 @@ enum { EvAdded = 1, EvRemoved, EvFocused, EvHotkey, EvMonitors, EvDropped, EvMov
 /// Queues an event for Blood that carries nothing but a text.
 void tl_push_text(uint32_t kind, NSString *text);
 
+/// Holds the last reference to a window that closes, so that AppKit can finish with it, and frees its memory.
+void tl_let_go(NSWindow *window);
+
 /// Opens the workspace panel below the menu bar item, or closes it.
 void tl_panel_toggle(NSStatusBarButton *button);
 

@@ -408,6 +408,11 @@ static void show_page(int next) {
 - (void)windowWillClose:(NSNotification *)note {
     (void)note;
     watch_access(NO);
+    tl_let_go(self);
+    window = nil;
+    stage = nil;
+    warning = nil;
+    lessons = nil;
     tell(@"closed");
 }
 @end
