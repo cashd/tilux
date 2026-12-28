@@ -85,9 +85,9 @@ nav .logo { width: 2.75rem; padding: 0; }
 .versions > p { text-align: center; }
 
 .features, .stats { max-width: 52rem; }
-.comparisons { display: grid; grid-template-columns: 1fr 1fr; gap: 3rem 1.5rem; margin-top: 2.5rem; text-align: center; }
+.comparisons { display: flex; justify-content: center; gap: 4rem; margin-top: 2.5rem; text-align: center; }
 .comparisons h3 { font-size: 1.25rem; }
-.comparisons dl { display: flex; justify-content: center; align-items: end; gap: 1.75rem; height: 16.5rem; margin-top: 0.5rem; font-variant-numeric: tabular-nums; }
+.comparisons dl { display: flex; justify-content: center; align-items: end; gap: 0.25rem; height: 16.5rem; margin-top: 0.5rem; font-variant-numeric: tabular-nums; }
 .comparisons dl div { display: flex; flex-direction: column-reverse; width: 5.5rem; color: var(--quiet); }
 .comparisons dl div:first-child { color: var(--ink); font-weight: 500; }
 .comparisons svg { display: block; width: 4.5rem; margin: 0.5rem auto 0.625rem; border-radius: 10px; background: light-dark(#b9c4cd, #46535f); }
@@ -116,7 +116,7 @@ footer p { max-width: 60ch; margin-inline: auto; text-align: center; text-wrap: 
 @media (max-width: 46rem) {
   .features dl > div { grid-template-columns: 1fr; }
   .comparisons { gap: 0.5rem; }
-  .comparisons dl { gap: 0.25rem; }
+  .comparisons dl { gap: 0; }
   .comparisons dl div { width: 5rem; }
   .comparisons svg { width: 3.25rem; }
   .versions ol > li { grid-template-columns: 1fr auto; }
