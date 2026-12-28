@@ -468,7 +468,7 @@ static void prepare(void) {
 }
 
 /// Without `manage` this only prepares the event queue, and leaves windows, keys and the menu bar alone.
-/// Guided setup calls it that way first, and once more to begin.
+/// Setup calls it that way first, and once more to begin.
 void tl_start(uint8_t manage) {
     if (!pending) prepare();
     if (!manage) return;

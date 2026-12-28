@@ -72,7 +72,7 @@ pub extern service Mac {
     fn settings_note(text: [u8]) = "tl_settings_note"
     fn setup_open() = "tl_setup_open"
     fn setup(model: [u8]) = "tl_setup"
-    fn setup_at(workspace: [u8]) = "tl_setup_at"
+    fn setup_close() = "tl_setup_close"
     fn setup_note(text: [u8]) = "tl_setup_note"
     fn exec(line: [u8]) = "tl_exec"
     fn pattern_valid(pattern: [u8]) -> u8 = "tl_pattern_valid"

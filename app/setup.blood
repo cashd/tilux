@@ -1,9 +1,8 @@
 namespace tilux
 
-/// Shows guided setup until the person starts Tilux, and answers with the config to start with.
-/// `.None` means that they closed it. `broken` says why the older config file cannot be used.
-priv fn setup(s: Source, move config: core.Config, broken: str) -> Option<core.Config> needs { Mac, std.sys.Fs } {
-    let c = move config
+/// Shows the setup window until the person starts Tilux, and answers with the config to start with.
+/// `.None` means that they closed it.
+priv fn setup(s: Source, config: core.Config) -> Option<core.Config> needs { Mac, std.sys.Fs } {
     Mac.start(0)
     Mac.setup_open()
     let text: Vec<u8> = Vec.filled(8192, 0)
@@ -12,41 +11,38 @@ priv fn setup(s: Source, move config: core.Config, broken: str) -> Option<core.C
         Mac.next(mut event, mut text)
         if event.kind == 8 { return .None }
         if event.kind != 12 { continue }
-        let op = describe(event, text).title
-        if op == "closed" { return .None }
-        if op == "open" {
-            let found = broken.is_empty() && (std.sys.Fs.exists(s.path) ?? false)
-            Mac.setup(core.setup_model(c, false, found, broken, []))
-            continue
-        }
-        match try begin(s, op) {
-            .Ok(ready) => {
-                // What was left out of an older file is not in the new one, so carry it along for Settings.
-                for w in c.warnings { if !ready.warnings.contains(w) { ready.warnings.push(w.clone()) } }
-                return .Some(ready)
+        let f = describe(event, text).title.split("\t")
+        let mods = if f.len() > 1 { f[1].clone() } else { "" }
+        match f[0] {
+            "closed" => return .None,
+            "open" => Mac.setup(if std.sys.Fs.exists(s.path) ?? true { core.quick_guide(config) } else { first_guide(mods) }),
+            _ => match try begin(s, mods) {
+                .Ok(ready) => {
+                    Mac.setup_close()
+                    return .Some(ready)
+                },
+                .Err(e) => Mac.setup_note(e.why),
             },
-            .Err(e) => Mac.setup_note(e.why),
         }
     }
     .None
 }
 
-/// `start`, and for a fresh start the modifier after a tab. That writes the first config file, and
-/// never over one that is there.
-priv fn begin(s: Source, op: str) -> core.Config needs { Mac, std.sys.Fs } fails { core.BadConfig } {
-    let f = op.split("\t")
+/// The shortcuts that `begin` will write.
+priv fn first_guide(mods: str) -> str {
+    let config = core.parse_config(core.starter_config(mods) ?? "") ?? core.Config.empty()
+    core.quick_guide(config)
+}
+
+/// Reads the config, after writing the first one with shortcuts on `mods` when there is none.
+priv fn begin(s: Source, mods: str) -> core.Config needs { Mac, std.sys.Fs } fails { core.BadConfig } {
     if Mac.aerospace_running() != 0 { fail core.BadConfig { why: "AeroSpace is still running." } }
     if Mac.access(0) == 0 { fail core.BadConfig { why: "Tilux has no access yet." } }
-    if f.len() == 2 && !(std.sys.Fs.exists(s.path) ?? true) {
-        let first = core.starter_config(f[1]) catch { e => fail core.BadConfig { why: e.why } }
+    if !(std.sys.Fs.exists(s.path) ?? true) {
+        let first = core.starter_config(mods) catch { e => fail core.BadConfig { why: e.why } }
         if (try save(s.path, first)).is_err() {
             fail core.BadConfig { why: "The shortcuts could not be saved to ${s.path}." }
         }
     }
     load(s.path, true)?
-}
-
-/// Tells an open setup window how to try Tilux from where the person is now.
-priv fn show_setup(s: Source, wm: core.Wm) needs { Mac } {
-    Mac.setup(core.setup_model(wm.config, true, true, "", core.practice(wm.config, wm.focus, s.taken)))
 }

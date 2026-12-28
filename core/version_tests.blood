@@ -59,7 +59,6 @@ test "a newer or odd version is never upgraded or edited over" {
 test "every file that Tilux writes has the current version" {
     let mark = "version = $CONFIG_VERSION\n"
     assert starter_config("alt")?.contains(mark)
-    assert moved(AEROSPACE)?.text.contains(mark)
     assert edit_config("", "gap\t\tedges\t5")?.starts_with(mark)
     assert upgrade_config(OLD)? == OLD
 }

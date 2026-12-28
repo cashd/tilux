@@ -1,5 +1,5 @@
-// Guided setup: one page for access, and one to start Tilux and try a workspace switch. It opens by
-// itself when Tilux cannot start without it.
+// Setup: one page for access, and one with the shortcuts to begin with. It opens by itself when Tilux cannot
+// start without it.
 //
 // Like the settings window it draws what Blood sends and answers with one line of text. It cannot give
 // itself access. It opens the right page of System Settings, and goes on once access is there.
@@ -14,7 +14,7 @@ extern char **environ;
 
 enum { PageAccess, PageStart };
 
-static const CGFloat Width = 460, Height = 420, Margin = 44, Room = Width - 2 * Margin, CapSize = 30;
+static const CGFloat Width = 520, Height = 480, Margin = 44, Room = Width - 2 * Margin, CapSize = 30;
 
 static NSWindow *window;
 static TlFlat *stage;
@@ -24,12 +24,10 @@ static CGFloat at;
 
 // ---- What Blood sent, and where the person is
 
-static BOOL loaded, running, found, starting, asked;
-static int skipped, page;
-static NSString *broken = @"", *workspace = @"";
-/// Workspace, modifiers and key cap of each switch to try, and how many are done.
-static NSArray<NSArray<NSString *> *> *steps;
-static NSUInteger done;
+static BOOL starting, asked;
+static int page;
+/// What each shortcut does, its modifiers and its key caps.
+static NSArray<NSArray<NSString *> *> *lessons;
 
 static void build(void);
 static void show_page(int next);
@@ -309,18 +307,15 @@ static void watch_access(BOOL watch) {
     }] : nil;
 }
 
-// ---- Start, and a first switch
+// ---- How to use it, and start
 
+/// The modifier for the first shortcuts.
 static NSString *new_modifier(void) { return option_types() ? @"ctrl-alt" : @"alt"; }
 
 static void start(void) {
     starting = YES;
     build();
-    tell(found ? @"start" : [@"start\t" stringByAppendingString:new_modifier()]);
-    // The windows need a moment to report themselves. After that Blood knows where the person is.
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-        if (starting) tell(@"open");
-    });
+    tell([@"start\t" stringByAppendingString:new_modifier()]);
 }
 
 static void quit_aerospace(void) {
@@ -343,52 +338,35 @@ static void quit_aerospace(void) {
     }];
 }
 
+/// A line of the page: what it is at the left, and `view` at the right.
+static void row(NSString *name, NSView *view, CGFloat space) {
+    TlFlat *line = [[TlFlat alloc] initWithFrame:NSMakeRect(0, 0, Room, CapSize)];
+    NSTextField *label = text(name, 13, NSFontWeightRegular, TextBase);
+    label.frameOrigin = NSMakePoint(0, round((CapSize - NSHeight(label.frame)) / 2));
+    view.frameOrigin = NSMakePoint(Room - NSWidth(view.frame), round((CapSize - NSHeight(view.frame)) / 2));
+    [line addSubview:label];
+    [line addSubview:view];
+    add(line, space);
+}
+
 static void page_start(void) {
-    if (!running) {
-        icon_and_title(starting ? @"Starting" : @"Ready");
-        BOOL rival = tl_aerospace_running();
-        if (found) {
-            NSString *line = @"Your shortcuts stay as they are.\nYour windows will move side by side.";
-            if (skipped)
-                line =
-                    [line stringByAppendingFormat:@"\n%d %@ skipped. Settings > General lists them.", skipped, skipped == 1 ? @"setting is" : @"settings are"];
-            words(line, 13, NSFontWeightRegular, TextMuted, 8);
-        } else {
-            words(broken.length ? @"Your old config file has a mistake, so Tilux starts with its own shortcuts. Your windows will move side by side."
-                                : @"Your windows will move side by side.\nThese keys switch workspaces:",
-                13, NSFontWeightRegular, TextMuted, 8);
-            uint32_t mods = [new_modifier() isEqual:@"alt"] ? ModAlt : ModCtrl | ModAlt;
-            add(caps_view([caps_of(mods, @"") arrayByAddingObjectsFromArray:@[@"1", @"–", @"9"]]), 14);
-        }
-        main_button(starting ? @"Starting" : rival ? @"Quit AeroSpace and Start" : @"Start Tilux", !starting, ^{ rival ? quit_aerospace() : start(); });
-        return;
+    words(@"How to use Tilux", 22, NSFontWeightSemibold, TextBase, 0);
+    words(@"Your windows sit side by side, on as many workspaces as you like. Click Tilux in the menu bar to see them all, and for Settings.", 13,
+        NSFontWeightRegular, TextMuted, 8);
+    CGFloat space = 18;
+    for (NSArray<NSString *> *f in lessons) {
+        NSArray *caps = [caps_of((uint32_t)f[1].intValue, @"") arrayByAddingObjectsFromArray:[f subarrayWithRange:NSMakeRange(2, f.count - 2)]];
+        row(f[0], caps_view(caps), space);
+        space = 6;
     }
-    if (done < steps.count) {
-        NSArray<NSString *> *s = steps[done];
-        icon_and_title(done ? @"Now come back" : @"Try a switch");
-        words([NSString stringWithFormat:done ? @"Your windows are on workspace %@. Press" : @"To go to workspace %@, press", s[1]], 13, NSFontWeightRegular,
-            TextMuted, 8);
-        add(caps_view(caps_of((uint32_t)s[2].intValue, s[3])), 14);
-        main_button(@"Skip", YES, ^{
-            done = steps.count;
-            build();
-        });
-        return;
-    }
-    icon_and_title(@"You’re all set");
-    words(@"Tilux is in your menu bar, with all workspaces and Settings.", 13, NSFontWeightRegular, TextMuted, 8);
     NSView *login = tl_login_switch(^(NSString *why) { complain(why); });
     login.accessibilityLabel = @"Open at login";
-    NSTextField *name = text(@"Open at login", 13, NSFontWeightRegular, TextBase);
-    [login layoutSubtreeIfNeeded];
     [(NSSwitch *)login sizeToFit];
-    TlFlat *pair = [[TlFlat alloc] initWithFrame:NSMakeRect(0, 0, NSWidth(name.frame) + 10 + NSWidth(login.frame), 24)];
-    name.frameOrigin = NSMakePoint(0, round((24 - NSHeight(name.frame)) / 2));
-    login.frameOrigin = NSMakePoint(NSWidth(name.frame) + 10, round((24 - NSHeight(login.frame)) / 2));
-    [pair addSubview:name];
-    [pair addSubview:login];
-    add(pair, 18);
-    main_button(@"Done", YES, ^{ [window performClose:nil]; });
+    row(@"Open at login", login, 6);
+    // The frame of a small switch is wider than what it draws.
+    login.frameOrigin = NSMakePoint(NSMinX(login.frame) + 5, NSMinY(login.frame));
+    BOOL rival = tl_aerospace_running();
+    main_button(starting ? @"Starting" : rival ? @"Quit AeroSpace and Start" : @"Start Tilux", !starting, ^{ rival ? quit_aerospace() : start(); });
 }
 
 // ---- The window
@@ -465,47 +443,24 @@ static void make_window(void) {
 void tl_setup_open(void) {
     if (!window) make_window();
     // The answer to this shows the window.
-    tell(@"open");
+    tell([@"open\t" stringByAppendingString:new_modifier()]);
 }
 
-/// Takes what `core/setup.blood` describes and shows it.
+/// Takes the shortcuts that `core/setup.blood` picked, and shows the window.
 void tl_setup(const uint8_t *bytes, size_t len) {
-    NSString *model = [[NSString alloc] initWithBytes:bytes length:len encoding:NSUTF8StringEncoding];
-    if (!model || !window) return;
+    NSString *guide = [[NSString alloc] initWithBytes:bytes length:len encoding:NSUTF8StringEncoding] ?: @"";
     NSMutableArray *next = [NSMutableArray new];
-    for (NSString *line in [model componentsSeparatedByString:@"\n"]) {
+    for (NSString *line in [guide componentsSeparatedByString:@"\n"]) {
         NSArray<NSString *> *f = [line componentsSeparatedByString:@"\t"];
-        if ([f[0] isEqual:@"state"] && f.count == 5) {
-            running = f[1].intValue;
-            found = f[2].intValue;
-            skipped = f[3].intValue;
-            broken = f[4];
-        } else if ([f[0] isEqual:@"try"] && f.count == 4) {
-            [next addObject:f];
-        }
+        if (f.count > 2) [next addObject:f];
     }
-    steps = next;
-    done = 0;
-    starting = NO;
-    if (loaded) {
-        if (window.visible) build();
-        return;
-    }
-    loaded = YES;
+    lessons = next;
     show_page(tl_access(0) ? PageStart : PageAccess);
     [window makeKeyAndOrderFront:nil];
     [NSApp activate];
 }
 
-/// The workspace that the person is in now.
-void tl_setup_at(const uint8_t *bytes, size_t len) {
-    NSString *next = [[NSString alloc] initWithBytes:bytes length:len encoding:NSUTF8StringEncoding] ?: @"";
-    if ([next isEqual:workspace]) return;
-    workspace = next;
-    if (!window.visible || page != PageStart || done >= steps.count || ![steps[done][1] isEqual:next]) return;
-    done++;
-    build();
-}
+void tl_setup_close(void) { [window close]; }
 
 /// Tells the person why Tilux did not start.
 void tl_setup_note(const uint8_t *bytes, size_t len) {
