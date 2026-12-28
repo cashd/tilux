@@ -117,6 +117,7 @@ static NSMutableDictionary<NSNumber *, TlWindow *> *windows;
 static NSMutableArray<TlItem *> *pending;
 static NSMutableSet<NSNumber *> *dragged, *moved;
 static NSStatusItem *status;
+static const CGFloat TitlePadding = 8;
 static BOOL starting = YES, flush_queued = NO, rehearsing = NO;
 
 static void push(TlItem *item) {
@@ -755,7 +756,20 @@ uint8_t tl_bind(uint32_t code, uint32_t mods) {
     return 1;
 }
 
-void tl_title(const uint8_t *text, size_t len) { status.button.title = [[NSString alloc] initWithBytes:text length:len encoding:NSUTF8StringEncoding] ?: @""; }
+/// The first line is the title. The item gets room for the widest line, so that it stays put when the title changes.
+void tl_title(const uint8_t *text, size_t len) {
+    static NSString *last = @"";
+    NSString *labels = [[NSString alloc] initWithBytes:text length:len encoding:NSUTF8StringEncoding] ?: @"";
+    if (!status || [labels isEqualToString:last]) return;
+    last = labels;
+    NSArray<NSString *> *lines = [labels componentsSeparatedByString:@"\n"];
+    NSDictionary *look = @{NSFontAttributeName: status.button.font ?: [NSFont menuBarFontOfSize:0]};
+    CGFloat widest = 0;
+    for (NSString *line in lines) widest = MAX(widest, [line sizeWithAttributes:look].width);
+    CGFloat length = ceil(widest) + 2 * TitlePadding;
+    if (status.length != length) status.length = length;
+    status.button.title = lines[0];
+}
 
 void tl_exec(const uint8_t *text, size_t len) {
     NSString *line = [[NSString alloc] initWithBytes:text length:len encoding:NSUTF8StringEncoding];

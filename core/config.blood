@@ -178,6 +178,28 @@ pub fn Config.exec_lines(c: Config) -> Vec<str> {
     out
 }
 
+/// Every workspace that the shortcuts and rules can reach.
+pub fn Config.workspace_names(c: Config) -> Vec<str> {
+    let out: Vec<str> = []
+    collect_names(c.after_startup, mut out)
+    collect_names(c.on_monitor_changed, mut out)
+    for m in c.modes {
+        for b in m.bindings { collect_names(b.commands, mut out) }
+    }
+    for r in c.rules { collect_names(r.commands, mut out) }
+    out
+}
+
+priv fn collect_names(list: Vec<Command>, mut out: Vec<str>) {
+    for cmd in list {
+        match cmd {
+            .Workspace(name) => if !out.contains(name) { out.push(name.clone()) },
+            .MoveToWorkspace { name, .. } => if !out.contains(name) { out.push(name.clone()) },
+            _ => {},
+        }
+    }
+}
+
 priv fn collect_exec(list: Vec<Command>, mut out: Vec<str>) {
     for cmd in list {
         if cmd is .Exec(line) && !out.contains(line) { out.push(line.clone()) }

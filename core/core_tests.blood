@@ -376,6 +376,17 @@ test "the overview lists workspaces in use, each app once" {
     assert wm.overview().len() == 1
 }
 
+test "the menu bar has room for every workspace" {
+    let config = "[mode.main.binding]\nalt-i = 'workspace I'\nalt-shift-m = ['move-node-to-workspace M', 'workspace I']\nalt-s = 'mode service'\n[mode.service.binding]\nesc = 'mode main'\n"
+    let wm = start(config, [laptop()])?
+    let _ = key(mut wm, "workspace I")?
+    assert wm.labels() == "I\nM\n1"
+    let _ = key(mut wm, "workspace 2")?
+    assert wm.labels() == "2\nI\nM\n1"
+    let _ = key(mut wm, "mode service")?
+    assert wm.labels() == "2 [service]\nI [service]\nM [service]\n1 [service]"
+}
+
 /// `scripts/check-switching.sh` relies on this: each workspace fills the display, and a switch only moves windows.
 test "a rehearsal fills the display on both workspaces" {
     let wm = start(REHEARSAL, [laptop()])?
