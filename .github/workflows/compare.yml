@@ -1,0 +1,45 @@
+# Compares Tilux with AeroSpace on a fresh Mac. Start it by hand, because it takes about half an hour of a Mac.
+name: Compare with AeroSpace
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: The Mac to use
+        type: choice
+        options: [xcode-27, macos-26]
+        default: xcode-27
+      pairs:
+        description: How often to run each app
+        type: number
+        default: 6
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compare
+
+jobs:
+  compare:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/install-blood.sh
+      - run: blood pkg fetch
+      - run: scripts/bundle.sh
+      # A new Mac indexes its disk for a while, which would disturb the results.
+      - run: sudo mdutil -a -i off
+      - run: caffeinate -dimsu scripts/compare.sh
+        env:
+          PAIRS: ${{ inputs.pairs }}
+      - if: always()
+        run: if [ -f build/compare/summary.md ]; then cat build/compare/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: compare
+          path: build/compare
