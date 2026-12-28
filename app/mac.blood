@@ -75,4 +75,11 @@ pub extern service Mac {
     fn setup_at(workspace: [u8]) = "tl_setup_at"
     fn setup_note(text: [u8]) = "tl_setup_note"
     fn exec(line: [u8]) = "tl_exec"
+    fn pattern_valid(pattern: [u8]) -> u8 = "tl_pattern_valid"
+    fn pattern_found(pattern: [u8], text: [u8]) -> u8 = "tl_pattern_found"
+}
+
+pub layer MacPatterns: core.Patterns needs { Mac } {
+    fn valid(pattern: str) -> bool { Mac.pattern_valid(pattern) != 0 }
+    fn found(pattern: str, text: str) -> bool { Mac.pattern_found(pattern, text) != 0 }
 }
