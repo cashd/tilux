@@ -1,7 +1,7 @@
 # Tilux
 
 A tiling window manager for macOS, written in [Blood](https://github.com/anomalyco/blood). It aims to make a
-workspace switch one visible step, and moves your settings over from AeroSpace.
+workspace switch one visible step.
 
 > Early version. Blood itself is pre-alpha.
 
@@ -14,10 +14,9 @@ scripts/bundle.sh --install
 open ~/Applications/Tilux.app
 ```
 
-The first start opens a short guided setup. It opens the page where macOS gives access, goes on by itself once
-Tilux has it, and ends with a first workspace switch. Your AeroSpace shortcuts are moved over. Without an AeroSpace file it
-writes a small set of new ones. No window moves before you click Start. Setup also opens when Tilux
-has lost its access or AeroSpace is still running, and with `tilux --setup`.
+The first start opens a small setup window. It leads to the page where macOS gives access, goes on by itself once
+Tilux has it, and then shows the main shortcuts on one page. No window moves before you click Start. Setup also opens
+when Tilux has lost its access or AeroSpace is still running, and with `tilux --setup`.
 
 Tilux needs access to move other apps' windows. On macOS 27.3 and later that is Privacy & Security >
 System & App Protection Override, on macOS 27.0 to 27.2 Device Control and Data Access, and before that Accessibility.
@@ -54,8 +53,6 @@ float = true
 ```
 
 [docs/config.md](docs/config.md) lists every setting and command. `tilux --check` names the lines that Tilux would skip.
-
-If you come from AeroSpace, the first start makes this file from your `~/.aerospace.toml`, which stays as it is.
 
 ## Remembering workspaces
 
@@ -108,10 +105,10 @@ certificate expires every year, so run the script again then.
 ## Code
 
 - `core/` decides everything: tree, layout, workspaces, commands, config. It has no access to the system, so
-  `blood test core` runs anywhere. `core/aerospace.blood` turns an AeroSpace file into Tilux's own.
+  `blood test core` runs anywhere.
 - `app/main.blood` is the event loop. `app/native/tilux.m` talks to macOS, `app/native/border.m` draws the
   border, `app/native/panel.m` the menu bar panel, `app/native/settings.m` the settings window, and
-  `app/native/setup.m` the guided setup.
+  `app/native/setup.m` the setup window.
 - `app/icon/Tilux.icon` is the app icon and opens in Icon Composer. After a change, run `scripts/icon.sh` on a Mac with
   Xcode 26.0 and commit what it compiles. Building Tilux only copies that file.
 - `scripts/smoke.sh` drives real windows on a throwaway Mac. CI runs it.

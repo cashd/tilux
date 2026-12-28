@@ -1,6 +1,6 @@
 namespace core
 
-// What guided setup decides: the first config file, and which keys to practise with.
+// What the setup window gets from here: the first config file, and the shortcuts to show.
 
 /// Shortcuts for someone who has no config file yet. `mods` is `alt` or `ctrl-alt`.
 pub fn starter_config(mods: str) -> str fails { BadEdit } {
@@ -36,41 +36,43 @@ edges = 8
 
 priv fn put_binding(mut out: str, key: str, command: str) { out.push("$key = ${quoted(command)}\n") }
 
-/// A switch to try during setup.
-pub struct Practice {
-    pub workspace: str
-    pub chord: Chord
+const LESSONS: [str; 5] = ["Switch workspace", "Send window to workspace", "Focus another window", "Move window", "Fill the screen"]
+
+priv fn lesson(cmd: Command) -> str {
+    match cmd {
+        .Workspace(_) => LESSONS[0].clone(),
+        .MoveToWorkspace { .. } => LESSONS[1].clone(),
+        .Focus(_) => LESSONS[2].clone(),
+        .Move(_) => LESSONS[3].clone(),
+        .Fullscreen { .. } => LESSONS[4].clone(),
+        _ => "",
+    }
 }
 
-/// Away from the workspace `at` and back again, with keys that work: `taken` are the ones that another
-/// program owns. Empty when the config has no such pair.
-pub fn practice(c: Config, at: str, taken: Vec<Chord>) -> Vec<Practice> {
-    let away: Option<Practice> = .None
-    let back: Option<Practice> = .None
-    for m in c.modes {
-        if m.name != "main" { continue }
-        for b in m.bindings {
-            if b.commands.len() != 1 || taken.contains(b.chord) { continue }
-            let .Workspace(name) = b.commands[0] else { continue }
-            let step = Practice { workspace: name.clone(), chord: b.chord }
-            if name == at {
-                if back.is_none() { back = .Some(step) }
-            } else if away.is_none() {
-                away = .Some(step)
+/// The most useful shortcuts of a config for the how-to page, one line each with fields between tabs: what they
+/// do, their modifiers, and the key caps. A long row of keys becomes the first, a dash and the last.
+pub fn quick_guide(c: Config) -> str {
+    let out = ""
+    for title in LESSONS {
+        let mods: u32 = 0
+        let caps: Vec<str> = []
+        for m in c.modes {
+            if m.name != "main" { continue }
+            for b in m.bindings {
+                if b.commands.len() != 1 || lesson(b.commands[0]) != title { continue }
+                if !caps.is_empty() && b.chord.mods != mods { continue }
+                mods = b.chord.mods
+                caps.push(key_cap(b.chord.code))
             }
         }
+        if caps.is_empty() { continue }
+        let fields: Vec<str> = [title.clone(), "$mods"]
+        if caps.len() > 4 {
+            for cap in [caps[0].clone(), "–", caps[caps.len() - 1].clone()] { fields.push(cap.clone()) }
+        } else {
+            for cap in caps { fields.push(cap.clone()) }
+        }
+        put(mut out, fields)
     }
-    let .Some(first) = away else { return [] }
-    let .Some(second) = back else { return [] }
-    [first, second]
-}
-
-/// What the setup window shows, one item per line with fields between tabs. `state`: whether Tilux
-/// runs, whether there is a config file that it can use, skipped settings in that file, and why it cannot
-/// be used. `try`: workspace, modifiers and key cap.
-pub fn setup_model(c: Config, running: bool, found: bool, broken: str, steps: Vec<Practice>) -> str {
-    let out = ""
-    put(mut out, ["state", yes(running), yes(found), "${c.warnings.len()}", broken.clone()])
-    for s in steps { put(mut out, ["try", s.workspace.clone(), "${s.chord.mods}", key_cap(s.chord.code)]) }
     out
 }

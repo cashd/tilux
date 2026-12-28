@@ -149,10 +149,3 @@ and Settings > General says why.
 
 An older Tilux reads what it knows from a newer file, and does not change it. To go back to an older Tilux for good, put
 the kept copy back.
-
-## Coming from AeroSpace
-
-When there is no `config.toml` yet, Tilux makes one from `~/.aerospace.toml`, or from the `tilux.toml` of an earlier Tilux.
-It happens once. The old file is not changed, and Tilux does not read it again. What Tilux has no setting for is listed at the top
-of the new file. Comments stay behind. `tilux --check` shows the new file without writing it, as long as there is none.
-To move your settings over again, delete `config.toml` and start Tilux.

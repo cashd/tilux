@@ -5,12 +5,11 @@ Tilux, a tiling window manager for macOS.
 
   tilux                 start
   tilux --timing        start, and print how long each change takes
-  tilux --setup         start with guided setup, which also opens by itself when something is missing
+  tilux --setup         start with the setup window, which also opens by itself when something is missing
   tilux --settings      open only the settings window, without managing any windows
   tilux --check [FILE]  read the config, list what it would skip, and exit
 
-It reads ~/.config/tilux/config.toml. When that does not exist, it moves your settings over from AeroSpace
-once, and leaves ~/.aerospace.toml as it is. Before that, --check shows the file it would write.
+It reads ~/.config/tilux/config.toml. When that does not exist, setup writes a first one.
 """
 
 pub fn main() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } {
@@ -32,30 +31,18 @@ priv fn start() -> u8 needs { Mac, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
     let path = if given { args[1].clone() } else { "$home/.config/tilux/config.toml" }
     let config = core.Config.empty()
     // Setup and the settings window can start from nothing and write the first file.
-    let blank = false
-    let broken = ""
-    if given || (std.sys.Fs.exists(path) ?? true) {
+    let blank = !given && !(std.sys.Fs.exists(path) ?? true)
+    if blank && first == "--check" {
+        say("$path does not exist yet")
+        return 1
+    }
+    if !blank {
         match try load(path, first != "--check") {
             .Ok(c) => config = c,
             .Err(e) => {
                 say("$path: ${e.why}")
                 return 1
             },
-        }
-    } else {
-        match try move_older(home, path, first == "--check") {
-            .Ok(.Some(c)) => config = c,
-            .Ok(.None) => blank = true,
-            .Err(e) => {
-                say(e.why)
-                // Setup can do without the older file.
-                if first == "--check" || first == "--settings" { return 1 }
-                broken = e.why
-            },
-        }
-        if first == "--check" {
-            if blank { say("$path does not exist, and there is no older file to move over") }
-            return if blank { 1 } else { 0 }
         }
     }
     say("config: $path")
@@ -69,9 +56,9 @@ priv fn start() -> u8 needs { Mac, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
     let s = source_of(path)
     let rival = Mac.aerospace_running() != 0
     if rival { say("AeroSpace is running. Quit it first, because two window managers undo each other's work.") }
-    if first == "--setup" || blank || !broken.is_empty() || rival || Mac.access(0) == 0 {
-        say("Opening guided setup.")
-        let .Some(ready) = setup(s, move config, broken) else { return 0 }
+    if first == "--setup" || blank || rival || Mac.access(0) == 0 {
+        say("Opening setup.")
+        let .Some(ready) = setup(s, config) else { return 0 }
         config = ready
     }
     let kept = "$home/Library/Application Support/Tilux/workspaces"
@@ -125,30 +112,6 @@ priv fn upgrade_file(path: str, old: str, now: str) needs { std.sys.Fs } fails {
     }
     save(copy, old)?
     save(path, now)?
-}
-
-/// Makes the first config file from an older one and answers with its settings. `.None` means that there is no
-/// older file. That file is only read. With `only_show` nothing is written.
-priv fn move_older(home: str, to: str, only_show: bool) -> Option<core.Config> needs { Mac, std.sys.Fs, std.sys.Stdio } fails { core.BadConfig } {
-    // Tilux itself used the format of AeroSpace first, in `tilux.toml`.
-    for name in ["~/.config/tilux/tilux.toml", "~/.aerospace.toml"] {
-        let from = "$home${name[1..]}"
-        if !(std.sys.Fs.exists(from) ?? false) { continue }
-        let old = std.sys.Fs.read_text(from) catch { _ => fail core.BadConfig { why: "$name: cannot be read" } }
-        let moved = provide { MacPatterns } {
-            core.move_aerospace(old, name, Mac.only_mine(from) != 0) catch { e => fail core.BadConfig { why: "$name: ${e.why}" } }
-        }
-        if only_show {
-            say("Tilux would write this to $to:\n\n${moved.text}")
-            return .Some(core.Config.empty())
-        }
-        if (try save(to, moved.text)).is_err() { fail core.BadConfig { why: "$to: cannot be written" } }
-        say("moved $name over to $to")
-        let config = load(to, true)?
-        for line in moved.skipped { config.warnings.push(line.clone()) }
-        return .Some(config)
-    }
-    .None
 }
 
 /// Prints each shell command that is not in `known`, so a new one never goes unnoticed.
@@ -213,7 +176,6 @@ priv fn manage(move config: core.Config, move source: Source, kept: str, timing:
                     _ => if change(mut s, op) { fx.push(.ReloadConfig) },
                 }
             },
-            12 => if describe(event, text).title == "open" { show_setup(s, wm) },
             _ => {},
         }
         settle(mut wm, fx, mut s, timing)
@@ -329,7 +291,6 @@ priv fn settle(mut wm: core.Wm, fx: Vec<core.Effect>, mut s: Source, timing: boo
         }
     }
     Mac.title(wm.labels())
-    Mac.setup_at(wm.focus)
     Mac.workspaces(panel_rows(wm.overview()))
 }
 

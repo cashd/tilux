@@ -23,25 +23,18 @@ test "the settings window can change the first config" {
     assert does(out, "alt-h", "focus left")?
 }
 
-test "practice goes away and comes back" {
-    let c = parse_config(starter_config("alt")?)?
-    let steps = practice(c, "1", [])
-    assert steps.len() == 2
-    assert steps[0].workspace == "2" && steps[1].workspace == "1"
-    assert practice(c, "3", [])[0].workspace == "1"
+test "the how-to page shows the first config's own keys" {
+    let guide = quick_guide(parse_config(starter_config("ctrl-alt")?)?)
+    let lines = guide.trim().split("\n")
+    assert lines.len() == 5
+    assert lines[0] == "Switch workspace\t6\t1\t–\t9"
+    assert lines[1] == "Send window to workspace\t14\t1\t–\t9"
+    assert lines[2] == "Focus another window\t6\tH\tJ\tK\tL"
+    assert lines[4] == "Fill the screen\t6\tF"
 }
 
-test "practice leaves out keys that another program owns" {
-    let c = parse_config(starter_config("alt")?)?
-    let two = Chord { code: 19, mods: ALT }
-    let one = Chord { code: 18, mods: ALT }
-    assert practice(c, "1", [two])[0].workspace == "3"
-    assert practice(c, "1", [one]).is_empty()
-    assert practice(Config.empty(), "1", []).is_empty()
-}
-
-test "the setup model holds the state and the keys to try" {
-    let c = parse_config(starter_config("alt")?)?
-    let model = setup_model(c, true, true, "", practice(c, "1", []))
-    assert model == "state\t1\t1\t0\t\ntry\t2\t2\t2\ntry\t1\t2\t1"
+test "the how-to page leaves out what has no key" {
+    let c = parse_config("[keys]\nalt-a = \"focus left\"\ncmd-b = \"focus right\"\nalt-c = [\"fullscreen\", \"mode main\"]\n")?
+    assert quick_guide(c).trim() == "Focus another window\t2\tA"
+    assert quick_guide(Config.empty()).is_empty()
 }
