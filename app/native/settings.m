@@ -819,11 +819,12 @@ static void page_layout(void) {
     if (each) {
         [rows addObjectsFromArray:@[
             row(@"Between columns", nil, size(@"columns", @[@2])), row(@"Between rows", nil, size(@"rows", @[@3])),
-            row(@"Left edge", nil, size(@"left", @[@4])), row(@"Top edge", nil, size(@"top", @[@5])),
-            row(@"Right edge", nil, size(@"right", @[@6])), row(@"Bottom edge", nil, size(@"bottom", @[@7]))
+            row(@"Left edge", nil, size(@"left", @[@4])), row(@"Top edge", nil, size(@"top", @[@5])), row(@"Right edge", nil, size(@"right", @[@6])),
+            row(@"Bottom edge", nil, size(@"bottom", @[@7]))
         ]];
     } else {
-        [rows addObjectsFromArray:@[row(@"Between windows", nil, size(@"windows", @[@2, @3])), row(@"Around the edges", nil, size(@"edges", @[@4, @5, @6, @7]))]];
+        [rows
+            addObjectsFromArray:@[row(@"Between windows", nil, size(@"windows", @[@2, @3])), row(@"Around the edges", nil, size(@"edges", @[@4, @5, @6, @7]))]];
     }
     NSSwitch *sides = [NSSwitch new];
     sides.controlSize = NSControlSizeSmall;
@@ -861,14 +862,14 @@ static void page_layout(void) {
         row(@"Direction", @"Automatic follows the shape of the display",
             setting_choice(@"layout.direction", @[@"Automatic", @"Row", @"Column"], @[@"auto", @"row", @"column"])),
         row(@"Accordion peek", @"How much of the next window shows at the side",
-            slider(model.values[@"layout.accordion-peek"].doubleValue, 0, 120, nil, ^(NSString *now) { send_change(@[@"set", @"layout.accordion-peek", now]); }))
+            slider(
+                model.values[@"layout.accordion-peek"].doubleValue, 0, 120, nil, ^(NSString *now) { send_change(@[@"set", @"layout.accordion-peek", now]); }))
     ]);
 
     heading(@"Tidying up", nil);
     card(@[
         row(@"Remove containers with one window", @"Keeps the layout free of empty nesting", toggle(@"layout.flatten")),
-        row(@"Alternate rows and columns", @"A container inside a row becomes a column, and the other way round",
-            toggle(@"layout.alternate"))
+        row(@"Alternate rows and columns", @"A container inside a row becomes a column, and the other way round", toggle(@"layout.alternate"))
     ]);
 }
 
