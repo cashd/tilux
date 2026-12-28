@@ -138,16 +138,16 @@ function measurements(): Html {
 
 function comparison({ label, unit, tilux, aerospace }: Comparison): Html {
   const longest = Math.max(tilux, aerospace);
-  const line = (name: string, value: number) => html`
+  const bar = (name: string, value: number) => html`
     <div>
       <dt>${name}</dt>
-      <dd><svg width="${((100 * value) / longest).toFixed(1)}%" aria-hidden="true"></svg>${value.toFixed(1)} ${unit}</dd>
+      <dd>${value.toFixed(1)} ${unit}<svg height="${Math.round((176 * value) / longest)}" aria-hidden="true"></svg></dd>
     </div>
   `;
   return html`
     <div>
       <h3>${label}</h3>
-      <dl>${line("Tilux", tilux)} ${line("AeroSpace", aerospace)}</dl>
+      <dl>${bar("Tilux", tilux)} ${bar("AeroSpace", aerospace)}</dl>
     </div>
   `;
 }

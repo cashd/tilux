@@ -2,7 +2,7 @@
    A switch is not animated, because it is one step in the app too. */
 @property --room { syntax: "<length>"; inherits: true; initial-value: 0px; }
 
-.demo { --points: 1280; --tall: 800; max-width: 60rem; margin-inline: auto; }
+.demo { --points: 1440; --tall: 810; }
 .demo input { position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px; }
 .symbols { position: absolute; width: 0; height: 0; }
 
