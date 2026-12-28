@@ -1,0 +1,70 @@
+namespace core
+
+// The version of the config format. When a change to the format would break files that people have, raise
+// `CONFIG_VERSION` and add a step to `next_version`. New settings alone don't need that.
+
+pub const CONFIG_VERSION: i64 = 1
+
+/// Takes the text of a file from the version `from` to the one after it. A step has to leave comments and other
+/// settings alone, and to accept a file in which its setting is missing or already new. Never change or remove
+/// one, so that a file of any age can be upgraded. A step looks like this:
+///
+///     1 => try rename_setting(text, ["gaps", "outside"], "edges"),
+priv fn next_version(_text: str, from: i64) -> Result<str, BadEdit> {
+    match from {
+        _ => .Err(BadEdit { why: "There is no step from version $from." }),
+    }
+}
+
+/// The version that a file says it has. Without one it is 1, and `.None` means that it makes no sense.
+priv fn version_of(doc: toml.Value) -> Option<i64> {
+    match doc.get("version") {
+        .None => .Some(1),
+        .Some(.Int(n)) if n >= 1 => .Some(n),
+        _ => .None,
+    }
+}
+
+/// The version of a config file, or 1 when it has none that makes sense.
+pub fn config_version(text: str) -> i64 {
+    let doc = toml.parse(text) catch { toml.Error { .. } => return 1 }
+    version_of(doc) ?? 1
+}
+
+/// The text of a config file in the format of this Tilux. A file that is current, newer or unreadable stays as
+/// it is, and `parse_config` says what is wrong with it. Fails as a whole when one step does.
+pub fn upgrade_config(text: str) -> str fails { BadEdit } { upgrade_with(text, CONFIG_VERSION, next_version)? }
+
+priv fn upgrade_with(text: str, latest: i64, step: (str, i64) -> Result<str, BadEdit>) -> str fails { BadEdit } {
+    let doc = toml.parse(text) catch { toml.Error { .. } => return text.clone() }
+    let .Some(from) = version_of(doc) else { return text.clone() }
+    if from >= latest { return text.clone() }
+    let out = text.clone()
+    for version in from..latest {
+        match step(out, version) {
+            .Ok(next) => out = next,
+            .Err(e) => return no(e.why)?,
+        }
+    }
+    out = if doc.get("version") is .None { "version = $latest\n$out" } else { set(out, "version", "$latest")? }
+    let _ = parse_config(out) catch { e => no<Config>("The result can't be read: ${e.why}")? }
+    out
+}
+
+/// Gives a setting a new name where it stands, so its value, its comment and its place stay. `path` holds the
+/// names of its sections and its own.
+priv fn rename_setting(text: str, path: Vec<str>, new: str) -> str fails { BadEdit } {
+    let doc = toml.parse_cst_bytes_with(text, .V1_1) catch { _ => no("The config file can't be read.")? }
+    for section in doc.sections {
+        for item in section.items {
+            let .Entry(entry) = item else { continue }
+            let at: Vec<str> = []
+            for k in section.header_keys { at.push(k.name.clone()) }
+            for k in entry.keys { at.push(k.name.clone()) }
+            if at != path { continue }
+            let span = entry.keys[entry.keys.len() - 1].span
+            return "${text[0..span.start]}$new${text[span.end..]}"
+        }
+    }
+    text.clone()
+}

@@ -43,7 +43,7 @@ priv fn begin(s: Source, op: str) -> core.Config needs { Mac, std.sys.Fs } fails
             fail core.BadConfig { why: "The shortcuts could not be saved to ${s.path}." }
         }
     }
-    load(s.path)?
+    load(s.path, true)?
 }
 
 /// Tells an open setup window how to try Tilux from where the person is now.

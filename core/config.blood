@@ -134,6 +134,12 @@ pub fn parse_config(text: str) -> Config fails { BadConfig } {
     let .Table(entries) = doc else { return c }
     for e in entries {
         match e.key {
+            "version" => match version_of(doc) {
+                .None => c.warnings.push("version: this has to be the whole number that Tilux wrote"),
+                .Some(n) => if n > CONFIG_VERSION {
+                    c.warnings.push("version: this file is from a newer Tilux, so update Tilux. Until then it uses what it knows")
+                },
+            },
             "general" => read_general(mut c, e.value),
             "layout" => read_layout(mut c, e.value),
             "gaps" => read_gaps(mut c, e.value),
