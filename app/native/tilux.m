@@ -7,7 +7,10 @@
 #include "tilux.h"
 #import <ApplicationServices/ApplicationServices.h>
 #import <Carbon/Carbon.h>
+#include <crt_externs.h>
 #include <dlfcn.h>
+#include <mach-o/dyld.h>
+#include <malloc/malloc.h>
 #include <signal.h>
 #include <spawn.h>
 #include <sys/stat.h>
@@ -15,6 +18,8 @@
 #include <sys/wait.h>
 
 extern char **environ;
+extern void *objc_autoreleasePoolPush(void);
+extern void objc_autoreleasePoolPop(void *pool);
 extern AXError _AXUIElementGetWindow(AXUIElementRef element, CGWindowID *id);
 
 enum { FlagDialog = 1, FlagInitial = 2 };
@@ -37,6 +42,37 @@ typedef struct {
     double frame[4], visible[4];
     uint32_t name_len, pad;
 } TlMonitor;
+
+// ---- Memory
+
+/// Starts Tilux once more with an allocator that packs small blocks closely, which saves about a quarter of all
+/// its memory. macOS only reads that setting when a program starts. An app opened in the usual way already has
+/// it from Info.plist, so this is for one started from a shell or by another program.
+__attribute__((constructor)) static void pack_memory(void) {
+    static const char Setting[] = "MallocSpaceEfficient";
+    if (getenv(Setting)) {
+        // Not for the commands that Tilux runs.
+        unsetenv(Setting);
+        return;
+    }
+    char path[PATH_MAX];
+    uint32_t size = sizeof path;
+    if (_NSGetExecutablePath(path, &size) != 0 || setenv(Setting, "1", 1) != 0) return;
+    execv(path, *_NSGetArgv());
+    unsetenv(Setting);
+}
+
+/// What AppKit hands out while Blood handles an event. Without a pool, that would stay until Tilux quits.
+static void *pool;
+
+void tl_let_go(NSWindow *window) {
+    __block NSWindow *last = window;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        last = nil;
+        // What a window leaves behind stays with Tilux until macOS is told that it is free.
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ malloc_zone_pressure_relief(NULL, 0); });
+    });
+}
 
 // ---- Private WindowServer calls. Each one is looked up at run time and has a public fallback.
 
@@ -480,6 +516,7 @@ static void prepare(void) {
     [NSApplication sharedApplication];
     [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
     [NSApp finishLaunching];
+    pool = objc_autoreleasePoolPush();
 }
 
 /// Without `manage` this only prepares the event queue, and leaves windows, keys and the menu bar alone.
@@ -506,7 +543,8 @@ void tl_start(uint8_t manage) {
         dispatch_resume(sources[i]);
     }
 
-    [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskLeftMouseUp handler:^(NSEvent *event) {
+    static __unused id monitor;
+    monitor = [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskLeftMouseUp handler:^(NSEvent *event) {
         (void)event;
         for (NSNumber *id in dragged) push_frame(EvDropped, id.unsignedIntValue);
         [dragged removeAllObjects];
@@ -572,12 +610,14 @@ static uint32_t put_text(NSString *text, uint8_t *out, size_t cap, size_t *at) {
 
 /// Waits for the next event. The three texts are written to `text` one after another.
 void tl_next(TlEvent *out, uint8_t *text, size_t cap) {
+    objc_autoreleasePoolPop(pool);
     while (pending.count == 0) {
         @autoreleasepool {
             NSEvent *event = [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:NSDate.distantFuture inMode:NSDefaultRunLoopMode dequeue:YES];
             if (event) [NSApp sendEvent:event];
         }
     }
+    pool = objc_autoreleasePoolPush();
     TlItem *item = pending.firstObject;
     [pending removeObjectAtIndex:0];
     *out = item->event;

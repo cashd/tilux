@@ -25,6 +25,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
     <key>CFBundleVersion</key><string>$version</string>
     <key>LSMinimumSystemVersion</key><string>$MACOSX_DEPLOYMENT_TARGET</string>
     <key>LSUIElement</key><true/>
+    <!-- Uses less memory. See pack_memory in app/native/tilux.m. -->
+    <key>LSEnvironment</key><dict><key>MallocSpaceEfficient</key><string>1</string></dict>
     <key>CFBundleIconName</key><string>Tilux</string>
 </dict>
 </plist>

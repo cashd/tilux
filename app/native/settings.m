@@ -103,6 +103,9 @@ static BOOL each_side, stale;
 /// Shown under the header once the page has scrolled below it.
 static NSBox *edge;
 static TlKeys *recorder;
+static id scroll_watch;
+/// Where the window was when it closed.
+static NSRect last_frame;
 
 static void build(void);
 static void go_to(int index);
@@ -1173,6 +1176,17 @@ static void go_to(int index) {
     (void)note;
     stop_recording();
     hide_toast();
+    [NSNotificationCenter.defaultCenter removeObserver:scroll_watch];
+    last_frame = self.frame;
+    tl_let_go(self);
+    window = nil;
+    model = nil;
+    sidebar = panel = nil;
+    scroll = nil;
+    search = nil;
+    edge = nil;
+    doc = nil;
+    scroll_watch = nil;
     tl_push_text(EvSettings, @"closed");
 }
 @end
@@ -1218,11 +1232,11 @@ void tl_settings_open(void) {
         edge.hidden = YES;
         [surface addSubview:edge];
         scroll.contentView.postsBoundsChangedNotifications = YES;
-        [NSNotificationCenter.defaultCenter addObserverForName:NSViewBoundsDidChangeNotification object:scroll.contentView queue:nil
-                                                    usingBlock:^(NSNotification *change) {
-                                                        (void)change;
-                                                        edge.hidden = NSMinY(scroll.contentView.bounds) < 1;
-                                                    }];
+        scroll_watch = [NSNotificationCenter.defaultCenter addObserverForName:NSViewBoundsDidChangeNotification object:scroll.contentView queue:nil
+                                                                   usingBlock:^(NSNotification *change) {
+                                                                       (void)change;
+                                                                       edge.hidden = NSMinY(scroll.contentView.bounds) < 1;
+                                                                   }];
         NSGlassEffectView *glass = tl_on_glass(root, 0);
         glass.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
         // Keeps the sidebar readable over a colourful window.
@@ -1230,7 +1244,8 @@ void tl_settings_open(void) {
         NSView *content = [[NSView alloc] initWithFrame:root.frame];
         [content addSubview:glass];
         made.contentView = content;
-        [made center];
+        if (NSIsEmptyRect(last_frame)) [made center];
+        else [made setFrame:last_frame display:NO];
     }
     [window makeKeyAndOrderFront:nil];
     [NSApp activate];
