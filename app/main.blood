@@ -260,8 +260,7 @@ priv fn settle(mut wm: core.Wm, fx: Vec<core.Effect>, mut s: Source, timing: boo
             .ReloadConfig => reload(mut wm, mut s),
         }
     }
-    let label = if wm.mode == "main" { wm.focus.clone() } else { "${wm.focus} [${wm.mode}]" }
-    Mac.title(label)
+    Mac.title(wm.labels())
     Mac.setup_at(wm.focus)
     Mac.workspaces(panel_rows(wm.overview()))
 }

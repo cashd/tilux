@@ -696,6 +696,17 @@ pub fn Wm.reconfigure(mut wm: Wm, move config: Config) {
     wm.tidy()
 }
 
+/// What the menu bar shows, then the same for every other workspace, one per line. The menu bar item is as wide
+/// as the widest of them, so that it keeps its size on a switch.
+pub fn Wm.labels(wm: Wm) -> str {
+    let names = wm.config.workspace_names()
+    for ws in wm.workspaces { if !names.contains(ws.name) { names.push(ws.name.clone()) } }
+    let mode = if wm.mode == "main" { "" } else { " [${wm.mode}]" }
+    let out = "${wm.focus}$mode"
+    for name in names { if name != wm.focus { out.push("\n$name$mode") } }
+    out
+}
+
 /// Workspaces that are on screen or have windows, by name.
 pub fn Wm.overview(wm: Wm) -> Vec<Summary> {
     let out: Vec<Summary> = []
