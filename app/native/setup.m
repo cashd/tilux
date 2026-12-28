@@ -14,7 +14,7 @@ extern char **environ;
 
 enum { PageAccess, PageStart };
 
-static const CGFloat Width = 460, Height = 480, Margin = 44, Room = Width - 2 * Margin, CapSize = 30;
+static const CGFloat Width = 520, Height = 480, Margin = 44, Room = Width - 2 * Margin, CapSize = 30;
 
 static NSWindow *window;
 static TlFlat *stage;
@@ -363,6 +363,8 @@ static void page_start(void) {
     login.accessibilityLabel = @"Open at login";
     [(NSSwitch *)login sizeToFit];
     row(@"Open at login", login, 6);
+    // The frame of a small switch is wider than what it draws.
+    login.frameOrigin = NSMakePoint(NSMinX(login.frame) + 5, NSMinY(login.frame));
     BOOL rival = tl_aerospace_running();
     main_button(starting ? @"Starting" : rival ? @"Quit AeroSpace and Start" : @"Start Tilux", !starting, ^{ rival ? quit_aerospace() : start(); });
 }
