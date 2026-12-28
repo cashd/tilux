@@ -758,7 +758,7 @@ uint8_t tl_bind(uint32_t code, uint32_t mods) {
 
 /// The first line is the title. The item gets room for the widest line, so that it stays put when the title changes.
 void tl_title(const uint8_t *text, size_t len) {
-    static NSString *last;
+    static NSString *last = @"";
     NSString *labels = [[NSString alloc] initWithBytes:text length:len encoding:NSUTF8StringEncoding] ?: @"";
     if (!status || [labels isEqualToString:last]) return;
     last = labels;
