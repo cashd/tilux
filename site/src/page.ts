@@ -121,8 +121,8 @@ function explanations(): Html {
         <p>Restart Tilux and every window returns to its workspace. Restart your Mac and each app opens where you last used it.</p>
       </div>
       <div>
-        <h2>Coming from AeroSpace?</h2>
-        <p>The first start moves your settings over and leaves your old file as it is. New here? A short setup gives you a first set of shortcuts.</p>
+        <h2>Ready in two steps</h2>
+        <p>Give Tilux access in System Settings, then see the main shortcuts on one page. No window moves before you click Start.</p>
       </div>
       <div>
         <h2>Nothing goes online</h2>
