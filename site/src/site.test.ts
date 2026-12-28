@@ -39,7 +39,7 @@ test("the page offers the newest version and escapes its notes", async () => {
   answer(Response.json([release("0.1.0"), release("0.2.0")]));
   const response = await app.request("/");
   const html = await response.text();
-  expect(html).toContain("Download Tilux 0.2.0");
+  expect(html).toContain('href="/download/0.2.0">Download for Mac');
   expect(html).toContain("&lt;b&gt;things");
   expect(html).not.toContain("@cashd");
   expect(response.headers.get("vercel-cdn-cache-control")).toContain("max-age=300");

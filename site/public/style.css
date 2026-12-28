@@ -38,7 +38,7 @@ a:hover { text-decoration-color: currentColor; }
 :focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; border-radius: 6px; }
 
 h1, h2, h3 { font-weight: 500; line-height: 1.15; text-wrap: balance; }
-h1 { font-size: clamp(2.5rem, 6.2vw, 4.5rem); line-height: 1; letter-spacing: -0.035em; }
+h1 { font-size: clamp(2.5rem, 5.4vw, 4rem); line-height: 1; letter-spacing: -0.035em; }
 
 .small { font-size: 0.9375rem; color: var(--quiet); }
 
@@ -57,23 +57,25 @@ nav .logo { width: 2.75rem; padding: 0; }
   justify-items: center;
   gap: 1.5rem;
   text-align: center;
-  padding-block: clamp(2rem, 6vw, 4.5rem) clamp(2rem, 4vw, 3rem);
+  padding-block: clamp(1.5rem, 4vw, 3rem) clamp(2rem, 4vw, 3rem);
 }
-.intro h1 { max-width: 13ch; }
-.intro div { max-width: 34rem; }
+.intro h1 { max-width: 17ch; }
+.intro > p { max-width: 34rem; }
 .intro p { text-wrap: pretty; }
 .button {
   display: inline-block;
-  margin-block: 1.25rem 0.75rem;
-  padding: 0.8125rem 1.375rem;
+  padding: 1rem 2rem;
   border-radius: 14px;
   background: linear-gradient(var(--amber-top), var(--amber));
   color: var(--on-amber);
+  font-size: 1.1875rem;
   font-weight: 500;
   text-decoration: none;
 }
 .button:hover { filter: brightness(1.05); }
-.intro p + .small { margin-top: 0.75rem; }
+.soon { background: var(--desk); color: var(--quiet); }
+.soon:hover { filter: none; }
+.download { display: grid; justify-items: center; gap: 0.75rem; }
 
 /* The demo. Nothing in it is animated: a switch is one step, as in the app. */
 .desktop {
