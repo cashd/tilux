@@ -226,6 +226,20 @@ static TlItem *describe(AXUIElementRef element, TlApp *owner) {
 
 static void on_ax(AXObserverRef observer, AXUIElementRef element, CFStringRef name, void *context);
 
+/// Looks again at a window that was reported as a dialog, because an app that is still launching can show
+/// its window before the full screen button works. Waits twice as long each time, about 4 seconds in all.
+static void look_again(TlWindow *w, int64_t wait_ms) {
+    if (wait_ms > 2000) return;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, wait_ms * NSEC_PER_MSEC), w.owner.queue, ^{
+        TlItem *item = describe(w.element, w.owner);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (!w.reported || windows[@(w.id)] != w) return;
+            if (item && !(item->event.flags & FlagDialog)) push_simple(EvNotDialog, w.id);
+            else look_again(w, wait_ms * 2);
+        });
+    });
+}
+
 /// Reads one window on its app's queue and reports it. `then` runs on the main thread afterwards.
 static void inspect(TlApp *owner, AXUIElementRef element, BOOL initial, dispatch_block_t then) {
     CFRetain(element);
@@ -252,6 +266,7 @@ static void inspect(TlApp *owner, AXUIElementRef element, BOOL initial, dispatch
                 w.reported = YES;
                 if (initial) item->event.flags |= FlagInitial;
                 push(item);
+                if (item->event.flags & FlagDialog) look_again(w, 125);
             }
             if (then) then();
             CFRelease(element);

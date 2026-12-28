@@ -162,6 +162,35 @@ test "a rule floats a new window or sends it to a workspace" {
     assert one.floating && !two.floating
 }
 
+test "a window that only looked like a dialog at first is tiled" {
+    let wm = start(CONFIG, [laptop()])?
+    open(mut wm, 1)
+    let late = window(2)
+    late.dialog = true
+    add(mut wm, late, false, 10_000)
+    assert order(mut wm) == [1]
+    wm.not_a_dialog(2)
+    assert order(mut wm) == [1, 2]
+    wm.not_a_dialog(2)
+    assert order(mut wm) == [1, 2]
+}
+
+test "a window stays floating when a rule or a key asked for it" {
+    let wm = start("$CONFIG\n[[rules]]\napp = 'test.app'\ntitle = 'w1'\nfloat = true\n", [laptop()])?
+    let ruled = window(1)
+    ruled.dialog = true
+    add(mut wm, ruled, false, 10_000)
+    wm.not_a_dialog(1)
+    let picked = window(2)
+    picked.dialog = true
+    add(mut wm, picked, false, 10_000)
+    let fx: Vec<Effect> = []
+    wm.focus_reported(2, mut fx, 10_000)
+    let _ = key(mut wm, "layout floating")?
+    wm.not_a_dialog(2)
+    assert order(mut wm).is_empty()
+}
+
 test "a value of the wrong kind warns" {
     let c = parse_config("keys = 1\n[general]\nallow-run = 'yes'\n[layout]\nstyle = 'pile'\n[gaps]\nedges = '8'\nmiddle = 4\n[modes.main]\nh = 'reload'\n")?
     assert c.warnings.len() == 6
