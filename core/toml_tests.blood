@@ -1,0 +1,138 @@
+namespace core
+
+// Blood's toml package is the reference: both have to read the same from a text, or both refuse it.
+
+const TOMLS: [str; 8] = [
+    "a = 1\nb.c = 'x' # note\nb.d = [1, 2.5, -3e2, 'y',]\n[t]\nx = true\n[t.u]\n\"q r\" = \"é\\u00e9\\n\"\n[[l]]\nn = 0x1F\n[l.m]\no = 1_000\n[[l]]\nn = -0.25\n",
+    "t = { a = 1, b = { c = [ { d = 2 }, ], 'e f' = \"\" } }\nu = {}\nv = []\nw = [\n  1, # one\n\n  2\n]\n",
+    "s = \"\"\"\nfirst \\\n   second \"\" quoted\"\"\"\"\nk = '''\n raw \\n'''\nl = \"\\\\ \\\" \\t \\U0001F600\"\n",
+    "[a.b.c]\nx = 1\n[a]\ny = 2\n[a.b]\nz = 3\n",
+    "  [ gaps . \"Built-in\" ]  # g\n  edges=8\n\twindows\t=\t+7\n3 = 1e1\n-_ = 0b101\n",
+    "d = 1979-05-27\ne = 1979-05-27 07:32:00Z\nf = 07:32:00\ng = 1979-05-27T00:32:00.5-07:00\n",
+    "a = 1\r\n[b]\r\nc = 2 # x\r\n\r\n[[r]]\r\nd = 'e'\r\n",
+    "[k]\nalt-1 = \"workspace 1\"\nalt-slash = ['a', 'b']\n[m.service]\nesc = [\"reload\", \"mode main\"]\n[[rules]]\napp = 'x'\nfloat = true",
+]
+
+const REFUSED: [str; 24] = [
+    "a = 1\na = 2\n", "[a]\n[a]\n", "a = 1\n[a]\n", "a = {b = 1}\na.c = 2\n", "a = {b = 1}\n[a.c]\n", "a = []\n[[a]]\n",
+    "[[a]]\n[a]\n", "[a]\n[[a]]\n", "[a.b.c]\nz = 9\n[a]\nb.c.t = 1\n", "[a]\nb.c = 1\n[a.b]\n", "a = 01\n", "a = 1__0\n", "a = _1\n",
+    "a = 1.\n", "a = .5\n", "a = 'x\n", "a = \"\\q\"\n", "a = \"\\ud800\"\n", "a\n", "a = \n", "a = 1 b = 2\n", "[a\n", "a = [1 2]\n", "= 1\n",
+]
+
+fn alike(mine: Value, theirs: toml.Value) -> bool {
+    match (mine, theirs) {
+        (.Str(a), .Str(b)) => a == b,
+        (.Int(a), .Int(b)) => a == b,
+        (.Float(a), .Float(b)) => a == b || (a - b < 1.0e-9 && b - a < 1.0e-9),
+        (.Bool(a), .Bool(b)) => a == b,
+        (.Other(_), .DateTime { .. }) => true,
+        (.Other(_), .Float(b)) => b != b || b - b != 0.0,
+        (.Array(a), .Array(b)) => {
+            if a.len() != b.len() { return false }
+            for i in 0..a.len() { if !alike(a[i], b[i]) { return false } }
+            true
+        },
+        (.Table(a), .Table(b)) => {
+            if a.len() != b.len() { return false }
+            for i in 0..a.len() { if a[i].key != b[i].key || !alike(a[i].value, b[i].value) { return false } }
+            true
+        },
+        _ => false,
+    }
+}
+
+/// Whether both read the same from a text. A date that does not exist is fine here, and no setting is a date.
+fn agree(text: str) -> bool {
+    match (try parse_toml(text), try toml.parse(text)) {
+        (.Ok(a), .Ok(b)) => alike(a, b),
+        (.Err(_), .Err(_)) => true,
+        (.Ok(_), .Err(e)) => e.msg.contains("date") || e.msg.contains("time") || e.msg.contains("month"),
+        (.Err(_), .Ok(_)) => false,
+    }
+}
+
+test "texts read the same as with Blood's package" {
+    for text in TOMLS {
+        assert (try parse_toml(text)).is_ok()
+        assert agree(text)
+    }
+    for text in REFUSED {
+        assert (try parse_toml(text)).is_err()
+        assert agree(text)
+    }
+}
+
+/// Damages each text in every place.
+test "damaged texts read the same as with Blood's package" {
+    let wrong: Vec<str> = []
+    let odd: [str; 12] = ["", "\"", "'", "[", "]", "{", "}", ".", "=", "\n", "#", "0"]
+    for text in TOMLS {
+        // Tilux takes any date, even one that does not exist.
+        if text.contains("1979") { continue }
+        for i in 0..text.len {
+            if !text.is_char_boundary(i) || !text.is_char_boundary(i + 1) { continue }
+            for o in odd {
+                let bad = "${text[0..i]}$o${text[i + 1..]}"
+                if !agree(bad) { wrong.push(bad) }
+            }
+        }
+    }
+    assert wrong == []
+}
+
+const EDITED: [str; 9] = [
+    "# mine\nversion = 1 # one\n\n# sizes\n[gaps]\n  edges = 8 # e\n  # about windows\n  windows = 4\n\n# big\n[gaps.main]\nedges = 2\n\n[keys]\nalt-h = 'x' # h\n\n[[rules]]\napp = 'a'\nfloat = true\n\n# second\n[[rules]]\napp = 'b'\n\n[border]\nwidth = 2\n",
+    "gaps.edges = 8\ngaps.windows = 4\nkeys = { alt-h = 'x', alt-j = ['y'] }\nrules = [{ app = 'a', float = true }, { app = 'b' }]\nborder = {}\n",
+    "[gaps.main]\nedges = 2\n[[rules]]\napp = 'a'\n[[rules]]\n",
+    "version = 1\r\n[gaps]\r\nedges = 8\r\n\r\n[keys]\r\nalt-h = 'x'\r\n",
+    "[gaps]\nedges = 8",
+    "[gaps]\n[keys]\n\n# end\n",
+    "# only this\n",
+    "",
+    "[layout]\ngaps = 1\nmain.edges = 3\n[modes.'a b']\nesc = 1\n[modes.'a b'.sub]\nx = 1\n",
+]
+
+const PATHS: [str; 18] = [
+    "version", "gaps.edges", "gaps.windows", "gaps.main.edges", "gaps.main.windows", "gaps.\"Studio Display\".edges",
+    "keys.\"alt-h\"", "keys.\"alt-k\"", "rules[0].float", "rules[1].float", "rules[1]", "rules[0]", "rules[5].float", "border.width",
+    "modes.\"a b\".esc", "modes.\"a b\".r", "modes.new.esc", "layout.main.top",
+]
+
+/// Whether the changed texts read the same, or both changes are refused.
+fn matches(mine: Result<str, NoPlace>, theirs: Result<str, toml.EditError>) -> bool {
+    match (mine, theirs) {
+        (.Ok(a), .Ok(b)) => {
+            let .Ok(value) = try toml.parse(b) else { return false }
+            let .Ok(read) = try parse_toml(a) else { return false }
+            alike(read, value) && agree(a)
+        },
+        (.Err(_), .Err(_)) => true,
+        _ => false,
+    }
+}
+
+test "changes give the same settings as with Blood's package" {
+    for text in EDITED {
+        for path in PATHS {
+            assert matches(try set_toml(text, path, "7"), try toml.set_value(text, path, "7"))
+            assert matches(try drop_toml(text, path), try toml.delete_path(text, path))
+        }
+    }
+}
+
+test "a change leaves comments, order and line ends alone" {
+    let text = EDITED[0]
+    assert set_toml(text, "gaps.edges", "9")? == text.replace("edges = 8 # e", "edges = 9 # e")
+    assert set_toml(text, "gaps.rows", "1")? == text.replace("  windows = 4\n", "  windows = 4\n  rows = 1\n")
+    assert drop_toml(text, "rules[0]")? == text.replace("[[rules]]\napp = 'a'\nfloat = true\n\n", "")
+    assert drop_toml(text, "gaps.main")? == text.replace("# big\n[gaps.main]\nedges = 2\n\n", "")
+    assert set_toml(EDITED[3], "gaps.rows", "1")? == EDITED[3].replace("edges = 8\r\n", "edges = 8\r\nrows = 1\r\n")
+    assert rename_toml(text, ["keys", "alt-h"], "alt-left") is .Some(new) && new == text.replace("alt-h", "alt-left")
+}
+
+test "a quoted text reads as itself" {
+    for text in ["", "plain", "a \"b\" \\ c", "tab\t line\n é \u{1}\u{7f}"] {
+        assert quoted(text) == toml.format_toml_string(text).replace("7F", "7f")
+        assert parse_toml("a = ${quoted(text)}")?.get_str("a") is .Some(back) && back == text
+    }
+}

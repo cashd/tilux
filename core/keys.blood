@@ -84,5 +84,5 @@ pub fn key_cap(code: u32) -> str {
     let name = key_name(code) ?? "?"
     for entry in CAPS { if entry.0 == name { return entry.1.clone() } }
     if name.starts_with("keypad") { return "Num ${name[6..]}" }
-    name.upper()
+    std.text.ascii_upper_str(name)
 }

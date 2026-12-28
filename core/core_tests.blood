@@ -517,3 +517,20 @@ test "random commands never lose or overlap a tile" (seed: u64, mut t: std.Tape)
         assert tiled <= 5
     }
 }
+
+test "sizes are written short" {
+    let sizes: [(f64, str); 7] = [(0.0, "0"), (8.0, "8"), (2.5, "2.5"), (0.05, "0.05"), (1.9999, "2"), (12.125, "12.125"), (-1.5, "-1.5")]
+    for (size, text) in sizes { assert size_text(size) == text }
+}
+
+test "a small map finds, replaces and removes" {
+    let few: Few<str, u32> = Few.new()
+    few.insert("a", 1)
+    few.insert("b", 2)
+    few.insert("c", 3)
+    few.insert("a", 4)
+    assert few.len() == 3 && few.lookup("a") is .Some(4)
+    assert few.remove("b") is .Some(2)
+    assert few.remove("b") is .None && !few.contains("b")
+    assert few.lookup("c") is .Some(3) && few.keys() == ["a", "c"]
+}
