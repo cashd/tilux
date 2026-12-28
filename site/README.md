@@ -13,10 +13,9 @@ bun run check    # types and tests
 The list comes from this repository's GitHub Releases. Publish a release with `Tilux-x.y.z.zip` attached, as the release
 workflow does, and it shows up within five minutes. Drafts and prereleases stay hidden.
 
-- `/download` gives the newest version, `/download/0.1.0` a certain one. Both lead to a short-lived address at GitHub, so
-  the files don't pass through Vercel.
-- While the repository is private, the site needs `GITHUB_TOKEN` in Vercel: a fine-grained token for this repository only,
-  with read access to Contents. Once it is public, remove the token.
+- `/download` leads to the newest version and `/download/0.1.0` to a certain one. The files come from GitHub.
+- GitHub allows 60 requests an hour from one address without a token. The page is cached for five minutes, but Vercel's
+  addresses are shared. If the list fails to load often, set `GITHUB_TOKEN` in Vercel to a token without any permissions.
 
 ## Numbers
 

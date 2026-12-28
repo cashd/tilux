@@ -4,7 +4,6 @@ export type Release = {
   version: string;
   date: string;
   notes: string[];
-  assetId: number;
   size: number;
   sha256: string | null;
 };
@@ -15,28 +14,28 @@ type GitHubRelease = {
   prerelease: boolean;
   published_at: string | null;
   body: string | null;
-  assets: { id: number; name: string; size: number; digest?: string | null }[];
+  assets: { name: string; size: number; digest?: string | null }[];
 };
 
-const api = "https://api.github.com/repos/cashd/tilux/releases";
+const repository = "cashd/tilux";
 const pageSize = 100;
 
-function headers(accept: string): HeadersInit {
-  const token = process.env.GITHUB_TOKEN;
-  return {
-    accept,
-    "user-agent": "tilux-site",
-    "x-github-api-version": "2022-11-28",
-    // Needed while the repository is private. A public one works without it.
-    ...(token && { authorization: `Bearer ${token}` }),
-  };
+export const allReleases = `https://github.com/${repository}/releases`;
+
+export function downloadUrl(version: string): string {
+  return `${allReleases}/download/v${version}/Tilux-${version}.zip`;
 }
 
 export async function listReleases(): Promise<Release[]> {
   const found: GitHubRelease[] = [];
   for (let page = 1; ; page++) {
-    const response = await fetch(`${api}?per_page=${pageSize}&page=${page}`, {
-      headers: headers("application/vnd.github+json"),
+    const response = await fetch(`https://api.github.com/repos/${repository}/releases?per_page=${pageSize}&page=${page}`, {
+      headers: {
+        accept: "application/vnd.github+json",
+        "user-agent": "tilux-site",
+        // Optional. GitHub allows few requests without one.
+        ...(process.env.GITHUB_TOKEN && { authorization: `Bearer ${process.env.GITHUB_TOKEN}` }),
+      },
       signal: AbortSignal.timeout(8000),
     });
     if (!response.ok) throw new Error(`GitHub answered ${response.status} for the list of releases`);
@@ -44,18 +43,6 @@ export async function listReleases(): Promise<Release[]> {
     found.push(...batch);
     if (batch.length < pageSize) return toReleases(found);
   }
-}
-
-/** A short-lived address from which anyone can download the file, also while the repository is private. */
-export async function downloadUrl(release: Release): Promise<string> {
-  const response = await fetch(`${api}/assets/${release.assetId}`, {
-    headers: headers("application/octet-stream"),
-    redirect: "manual",
-    signal: AbortSignal.timeout(8000),
-  });
-  const location = response.headers.get("location");
-  if (response.status !== 302 || !location) throw new Error(`GitHub answered ${response.status} for a download`);
-  return location;
 }
 
 export function toReleases(found: GitHubRelease[]): Release[] {
@@ -68,7 +55,6 @@ export function toReleases(found: GitHubRelease[]): Release[] {
       version,
       date: release.published_at.slice(0, 10),
       notes: toNotes(release.body ?? ""),
-      assetId: zip.id,
       size: zip.size,
       sha256: /^sha256:([0-9a-f]{64})$/.exec(zip.digest ?? "")?.[1] ?? null,
     });

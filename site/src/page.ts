@@ -1,5 +1,5 @@
 import { html } from "hono/html";
-import type { Release } from "./releases.js";
+import { allReleases, type Release } from "./releases.js";
 import { conditions, type Stat, stats } from "./stats.js";
 
 // `html` escapes every value it is given.
@@ -28,7 +28,10 @@ function layout(title: string, main: Html): Html {
   <body>
     <header>
       <a class="brand" href="/"><img src="/icon.svg" alt="" width="32" height="32">Tilux</a>
-      <a href="/#versions">Versions</a>
+      <nav>
+        <a href="/#versions">Versions</a>
+        <a href="https://github.com/cashd/tilux">GitHub</a>
+      </nav>
     </header>
     <main>${main}</main>
     <footer>
@@ -176,7 +179,7 @@ function versions(releases: Release[] | null): Html {
   return html`
     <section class="versions" id="versions">
       <h2>Versions</h2>
-      ${releases === null ? html`<p>The list of versions can't be loaded right now. Try again in a minute.</p>` : ""}
+      ${releases === null ? html`<p>The list can't be loaded right now. Every version is also <a href="${allReleases}">on GitHub</a>.</p>` : ""}
       ${releases?.length === 0 ? html`<p>The first version is not out yet. Every version will be listed here.</p>` : ""}
       ${releases?.length ? html`<ol>${releases.map(version)}</ol>` : ""}
     </section>

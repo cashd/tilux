@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import { home, notFound } from "./page.js";
-import { downloadUrl, listReleases, type Release } from "./releases.js";
+import { allReleases, downloadUrl, listReleases, type Release } from "./releases.js";
 
 const app = new Hono();
 
@@ -29,23 +29,19 @@ app.get("/", async (c) => {
   return c.html(home(releases));
 });
 
-app.get("/download/:version?", async (c) => {
-  const wanted = c.req.param("version");
-  const releases = await listReleases();
-  const release = wanted ? releases.find((r) => r.version === wanted) : releases[0];
-  if (!release) return c.html(notFound(), 404);
-  const url = await downloadUrl(release);
-  // GitHub's address works for a few minutes, so sharing it for one is safe and keeps us far below its rate limit.
-  c.header("Vercel-CDN-Cache-Control", "max-age=60");
-  c.header("Cache-Control", "no-store");
-  return c.redirect(url, 302);
+app.get("/download", async (c) => {
+  try {
+    const latest = (await listReleases())[0];
+    c.header("Vercel-CDN-Cache-Control", "max-age=300, stale-while-revalidate=86400");
+    return c.redirect(latest ? downloadUrl(latest.version) : allReleases);
+  } catch (error) {
+    console.error(error);
+    return c.redirect(allReleases);
+  }
 });
+
+app.get("/download/:version{[0-9]+\\.[0-9]+\\.[0-9]+}", (c) => c.redirect(downloadUrl(c.req.param("version"))));
 
 app.notFound((c) => c.html(notFound(), 404));
-
-app.onError((error, c) => {
-  console.error(error);
-  return c.text("The download could not be started. Please try again in a minute.", 502);
-});
 
 export default app;

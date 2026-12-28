@@ -11,7 +11,7 @@ const samples = toReleases(
     prerelease: false,
     published_at: `2027-0${3 - i}-14T12:00:00Z`,
     body: "* Sample note about a change by @someone in https://example.com/1\n* Another sample note",
-    assets: [{ id: i, name: `Tilux-${version}.zip`, size: 1_234_567, digest: `sha256:${"0".repeat(64)}` }],
+    assets: [{ name: `Tilux-${version}.zip`, size: 1_234_567, digest: `sha256:${"0".repeat(64)}` }],
   })),
 );
 
