@@ -72,21 +72,21 @@ pub struct Wm {
     pub mode: str
     pub screens: Vec<Screen>
     pub workspaces: Vec<Workspace>
-    pub wins: Map<u32, Win>
+    pub wins: Few<u32, Win>
     /// Name of the focused workspace.
     pub focus: str
     pub previous: str
     forest: Forest
     /// Frames from the last layout, by node.
-    sizes: Map<u64, Rect>
+    sizes: Few<u64, Rect>
     /// Frames the platform was last told to apply.
-    applied: Map<u32, Rect>
+    applied: Few<u32, Rect>
     /// Workspace and floating state of windows that went away, in case they come back.
-    memory: Map<u32, (str, bool)>
+    memory: Few<u32, (str, bool)>
     /// The workspace each app belongs to, by bundle id: where it opened first or was last sent.
-    homes: Map<str, str>
+    homes: Few<str, str>
     /// When each running app showed its first window.
-    launched: Map<i32, u64>
+    launched: Few<i32, u64>
     asked_focus_ms: u64
 }
 
@@ -96,15 +96,15 @@ pub fn Wm.new(move config: Config) -> Wm {
         mode: "main"
         screens: []
         workspaces: []
-        wins: Map.new()
+        wins: Few.new()
         focus: ""
         previous: ""
         forest: Forest.new()
-        sizes: Map.new()
-        applied: Map.new()
-        memory: Map.new()
-        homes: Map.new()
-        launched: Map.new()
+        sizes: Few.new()
+        applied: Few.new()
+        memory: Few.new()
+        homes: Few.new()
+        launched: Few.new()
         asked_focus_ms: 0
     }
 }
@@ -615,7 +615,7 @@ priv fn Wm.has_layout(mut wm: Wm, id: u32, word: LayoutWord) -> bool {
 
 /// Measures every workspace on its own display, hidden ones included.
 priv fn Wm.plan_sizes(mut wm: Wm) -> u64 {
-    let out: Map<u64, Rect> = Map.new()
+    let out: Few<u64, Rect> = Few.new()
     for w in wm.workspaces {
         let m = wm.screens[wm.screen_for(w)].monitor
         let gaps = wm.config.gaps(m)

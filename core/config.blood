@@ -130,7 +130,7 @@ pub fn Config.gaps(c: Config, m: Monitor) -> Gaps {
 /// Reads a config file. A setting that Tilux does not know becomes a warning, so one mistake never costs you
 /// the rest of the file.
 pub fn parse_config(text: str) -> Config fails { BadConfig } {
-    let doc = toml.parse(text) catch { e => fail BadConfig { why: "line ${e.line}: ${e.msg}" } }
+    let doc = parse_toml(text) catch { e => fail BadConfig { why: "line ${e.line}: ${e.msg}" } }
     let c = Config.empty()
     let .Table(entries) = doc else { return c }
     for e in entries {
@@ -161,25 +161,25 @@ pub fn parse_config(text: str) -> Config fails { BadConfig } {
 }
 
 /// The entries of a table. Something else under that name becomes a warning.
-priv fn Config.section(mut c: Config, name: str, v: toml.Value) -> Vec<toml.Entry> {
+priv fn Config.section(mut c: Config, name: str, v: Value) -> Vec<Entry> {
     if v is .Table(entries) { return entries.clone() }
     c.warnings.push("$name has to be a section, such as [$name]")
     []
 }
 
-priv fn Config.flag(mut c: Config, name: str, v: toml.Value, fallback: bool) -> bool {
+priv fn Config.flag(mut c: Config, name: str, v: Value, fallback: bool) -> bool {
     if v is .Bool(b) { return b }
     c.warnings.push("$name: use true or false")
     fallback
 }
 
-priv fn Config.size(mut c: Config, name: str, v: toml.Value, fallback: f64) -> f64 {
+priv fn Config.size(mut c: Config, name: str, v: Value, fallback: f64) -> f64 {
     if number(v) is .Some(n) { if n >= 0.0 { return n } }
     c.warnings.push("$name: use a number of points, such as 8")
     fallback
 }
 
-priv fn read_general(mut c: Config, v: toml.Value) {
+priv fn read_general(mut c: Config, v: Value) {
     for e in c.section("general", v) {
         match e.key {
             "pointer-follows-display" => c.pointer_follows = c.flag(e.key, e.value, false),
@@ -190,7 +190,7 @@ priv fn read_general(mut c: Config, v: toml.Value) {
     }
 }
 
-priv fn read_layout(mut c: Config, v: toml.Value) {
+priv fn read_layout(mut c: Config, v: Value) {
     for e in c.section("layout", v) {
         match e.key {
             "style" => match e.value {
@@ -249,7 +249,7 @@ priv fn collect_exec(list: Vec<Command>, mut out: Vec<str>) {
     }
 }
 
-priv fn number(v: toml.Value) -> Option<f64> {
+priv fn number(v: Value) -> Option<f64> {
     match v {
         .Int(n) => .Some(n.to_f64()),
         .Float(n) => .Some(n),
@@ -269,7 +269,7 @@ priv fn sides_of(name: str) -> (u64, u64) {
 }
 
 /// The size of each side that a table names. One side on its own counts more than `windows` or `edges`.
-priv fn read_sizes(mut c: Config, path: str, entries: Vec<toml.Entry>) -> Vec<Option<f64>> {
+priv fn read_sizes(mut c: Config, path: str, entries: Vec<Entry>) -> Vec<Option<f64>> {
     let out: Vec<Option<f64>> = [.None, .None, .None, .None, .None, .None]
     for single in [false, true] {
         for e in entries {
@@ -283,7 +283,7 @@ priv fn read_sizes(mut c: Config, path: str, entries: Vec<toml.Entry>) -> Vec<Op
 }
 
 /// `[gaps]` holds the sizes, and a table in it such as `[gaps."Studio Display"]` what differs on that display.
-priv fn read_gaps(mut c: Config, v: toml.Value) {
+priv fn read_gaps(mut c: Config, v: Value) {
     let entries = c.section("gaps", v)
     let rules: Vec<GapRule> = []
     for size in read_sizes(mut c, "gaps", entries) { rules.push(same(size ?? 0.0)) }
@@ -305,7 +305,7 @@ priv fn read_gaps(mut c: Config, v: toml.Value) {
     c.bottom = rules[5].clone()
 }
 
-priv fn read_border(mut c: Config, v: toml.Value) {
+priv fn read_border(mut c: Config, v: Value) {
     let entries = c.section("border", v)
     match v.get_str("style") ?? "" {
         "glass" => c.border.style = .Glass,
@@ -358,7 +358,7 @@ pub fn color_of(text: str) -> Option<u32> {
 }
 
 /// One command or a list of them.
-priv fn commands(name: str, v: toml.Value, mut warnings: Vec<str>) -> Vec<Command> {
+priv fn commands(name: str, v: Value, mut warnings: Vec<str>) -> Vec<Command> {
     let out: Vec<Command> = []
     let texts = strings(.Some(v.clone()))
     if texts.is_empty() && !(v is .Array(_)) { warnings.push("$name: use a command in quotes, or a list of them") }
@@ -372,7 +372,7 @@ priv fn commands(name: str, v: toml.Value, mut warnings: Vec<str>) -> Vec<Comman
 }
 
 /// The strings of a value that is one string or a list of them.
-priv fn strings(v: Option<toml.Value>) -> Vec<str> {
+priv fn strings(v: Option<Value>) -> Vec<str> {
     match v {
         .Some(.Str(s)) => [s.clone()],
         .Some(.Array(items)) => {
@@ -384,7 +384,7 @@ priv fn strings(v: Option<toml.Value>) -> Vec<str> {
     }
 }
 
-priv fn read_keys(mut c: Config, name: str, path: str, v: toml.Value) {
+priv fn read_keys(mut c: Config, name: str, path: str, v: Value) {
     let mode = KeyMode { name: name.clone(), bindings: [] }
     for e in c.section(path, v) {
         let list = commands(e.key, e.value, mut c.warnings)
@@ -396,7 +396,7 @@ priv fn read_keys(mut c: Config, name: str, path: str, v: toml.Value) {
     c.modes.push(move mode)
 }
 
-priv fn read_rules(mut c: Config, v: toml.Value) {
+priv fn read_rules(mut c: Config, v: Value) {
     let .Array(items) = v else {
         c.warnings.push("rules: start each rule with [[rules]]")
         return
@@ -410,7 +410,7 @@ priv fn read_rules(mut c: Config, v: toml.Value) {
 }
 
 /// Any mistake drops the whole rule: without one of its conditions it would match other windows too.
-priv fn read_rule(item: toml.Value) -> WindowRule fails { BadConfig } {
+priv fn read_rule(item: Value) -> WindowRule fails { BadConfig } {
     let .Table(entries) = item else { fail BadConfig { why: "it has no settings" } }
     let rule = WindowRule { app_id: "", app_name: "", title: "", float: .None, workspace: "" }
     for e in entries {

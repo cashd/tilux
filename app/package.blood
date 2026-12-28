@@ -8,7 +8,7 @@ Package {
         symbols: ["tl_*"]
         macos: Link {
             c_sources: ["native/tilux.m", "native/border.m", "native/panel.m", "native/settings.m", "native/setup.m", "native/ui.m"]
-            c_flags: ["-std=c17", "-Os", "-Wall", "-Wextra", "-fobjc-arc"]
+            c_flags: ["-std=c17", "-Oz", "-Wall", "-Wextra", "-fobjc-arc"]
             frameworks: ["AppKit", "ApplicationServices", "Carbon", "CoreGraphics", "Foundation", "QuartzCore", "ServiceManagement", "UniformTypeIdentifiers"]
         }
     }

@@ -15,7 +15,7 @@ pub fn inset(r: Rect, g: Gaps) -> Rect {
 }
 
 /// Computes the frame of every node below `id`, containers included, into `out`.
-pub fn Forest.measure(f: Forest, id: u64, area: Rect, gaps: Gaps, padding: f64, mut out: Map<u64, Rect>) {
+pub fn Forest.measure(f: Forest, id: u64, area: Rect, gaps: Gaps, padding: f64, mut out: Few<u64, Rect>) {
     out.insert(id, area)
     let n = f.nodes[id].kids.len()
     if n == 0 { return }

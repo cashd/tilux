@@ -1,0 +1,59 @@
+namespace core
+
+/// Values by key, for the few hundred windows that there are at most. It searches from the start, and is a fraction
+/// of the code that a hash map takes for every type it is used with.
+pub struct Few<K, V> {
+    priv keys: Vec<K>
+    priv items: Vec<V>
+}
+
+pub fn Few.new<K, V>() -> Few<K, V> { Few { keys: [], items: [] } }
+
+pub fn Few.len<K, V>(f: Few<K, V>) -> u64 { f.keys.len() }
+
+/// In the order in which they came.
+pub fn Few.values_view<K, V>(f: Few<K, V>) -> [V] { f.items }
+
+pub fn Few.values<K, V: std.Clone>(f: Few<K, V>) -> Vec<V> { f.items.clone() }
+
+pub fn Few.keys<K: std.Clone, V>(f: Few<K, V>) -> Vec<K> { f.keys.clone() }
+
+pub fn Few.clear<K, V>(mut f: Few<K, V>) {
+    f.keys.clear()
+    f.items.clear()
+}
+
+/// Where `key` is, or the length when it is not there.
+priv fn Few.index<K: Eq, V>(f: Few<K, V>, key: K) -> u64 {
+    for i in 0..f.keys.len() { if f.keys[i] == key { return i } }
+    f.keys.len()
+}
+
+pub fn Few.contains<K: Eq, V>(f: Few<K, V>, key: K) -> bool { f.index(key) < f.keys.len() }
+
+pub fn Few.lookup<K: Eq, V: std.Clone>(f: Few<K, V>, key: K) -> Option<V> {
+    let i = f.index(key)
+    if i < f.keys.len() { .Some(f.items[i].clone()) } else { .None }
+}
+
+pub fn Few.get_view<K: Eq, V>(f: Few<K, V>, key: K) -> Option<view V> {
+    let i = f.index(key)
+    if i < f.keys.len() { .Some(f.items[i]) } else { .None }
+}
+
+pub fn Few.insert<K: Eq, V>(mut f: Few<K, V>, move key: K, move value: V) {
+    let i = f.index(key)
+    if i < f.keys.len() {
+        f.items[i] = value
+    } else {
+        f.keys.push(key)
+        f.items.push(value)
+    }
+}
+
+pub fn Few.remove<K: Eq, V>(mut f: Few<K, V>, key: K) -> Option<V> {
+    let i = f.index(key)
+    if i == f.keys.len() { return .None }
+    f.keys.remove(i) ?? return .None
+    .Some(f.items.remove(i) ?? return .None)
+}

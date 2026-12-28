@@ -15,7 +15,7 @@ pub struct Forest {
     pub nodes: Vec<Node>
     free: Vec<u64>
     /// When each window was last focused. A larger number is more recent.
-    seen: Map<u32, u64>
+    seen: Few<u32, u64>
     clock: u64
 }
 
@@ -24,7 +24,7 @@ priv fn blank() -> Node {
 }
 
 pub fn Forest.new() -> Forest {
-    Forest { nodes: [blank()], free: [], seen: Map.new(), clock: 0 }
+    Forest { nodes: [blank()], free: [], seen: Few.new(), clock: 0 }
 }
 
 pub fn Forest.container(mut f: Forest, axis: Axis, mode: Mode) -> u64 {
@@ -306,7 +306,7 @@ pub fn Forest.balance(mut f: Forest, id: u64) {
 /// Grows the node around `leaf` by `delta` points along `axis`, or along its own container when
 /// `axis` is `.None`. `sizes` holds the frames from `measure`. Siblings pay equally, and nothing
 /// changes when one of them would end up shorter than `floor`.
-pub fn Forest.grow(mut f: Forest, leaf: u64, axis: Option<Axis>, delta: f64, sizes: Map<u64, Rect>, floor: f64) -> bool {
+pub fn Forest.grow(mut f: Forest, leaf: u64, axis: Option<Axis>, delta: f64, sizes: Few<u64, Rect>, floor: f64) -> bool {
     let at = leaf
     while f.nodes[at].parent != 0 {
         let parent = f.nodes[at].parent

@@ -13,7 +13,7 @@ pub struct Moved {
 /// `from` is the path to name in the new file. `trusted` is false when another user could have changed the
 /// old file, and then its shell commands stay off.
 pub fn move_aerospace(text: str, from: str, trusted: bool) -> Moved needs { Patterns } fails { BadConfig } {
-    let doc = toml.parse(text) catch { e => fail BadConfig { why: "line ${e.line}: ${e.msg}" } }
+    let doc = parse_toml(text) catch { e => fail BadConfig { why: "line ${e.line}: ${e.msg}" } }
     let general = ""
     let layout = ""
     let gaps = ""
@@ -21,7 +21,7 @@ pub fn move_aerospace(text: str, from: str, trusted: bool) -> Moved needs { Patt
     let keys = ""
     let rules = ""
     let skipped: Vec<str> = []
-    let entries: Vec<toml.Entry> = if doc is .Table(list) { list.clone() } else { [] }
+    let entries: Vec<Entry> = if doc is .Table(list) { list.clone() } else { [] }
     for e in entries {
         match e.key {
             "enable-normalization-flatten-containers" => if e.value is .Bool(false) { layout.push("flatten = false\n") },
@@ -83,15 +83,13 @@ pub fn move_aerospace(text: str, from: str, trusted: bool) -> Moved needs { Patt
     Moved { text: out, skipped }
 }
 
-priv fn is_off(v: toml.Value) -> bool {
+priv fn is_off(v: Value) -> bool {
     match v {
         .Bool(on) => !on,
         .Array(items) => items.is_empty(),
         _ => false,
     }
 }
-
-priv fn size_text(v: f64) -> str { if v == v.to_i64().to_f64() { whole_text(v) } else { "$v" } }
 
 /// One command, or a list of them.
 priv fn list_text(list: Vec<str>) -> str {
@@ -129,9 +127,9 @@ priv fn moved_sizes(sizes: Vec<Option<f64>>) -> str {
     out
 }
 
-priv fn moved_gaps(v: toml.Value) -> str {
-    let inner = v.get("inner") ?? toml.Value.Table([])
-    let outer = v.get("outer") ?? toml.Value.Table([])
+priv fn moved_gaps(v: Value) -> str {
+    let inner = v.get("inner") ?? Value.Table([])
+    let outer = v.get("outer") ?? Value.Table([])
     // In the order of `SIDES`.
     let rules = [
         aerospace_gap(inner.get("horizontal")), aerospace_gap(inner.get("vertical")), aerospace_gap(outer.get("left")),
@@ -156,7 +154,7 @@ priv fn moved_gaps(v: toml.Value) -> str {
     out
 }
 
-priv fn aerospace_gap(v: Option<toml.Value>) -> GapRule {
+priv fn aerospace_gap(v: Option<Value>) -> GapRule {
     let .Some(value) = v else { return same(0.0) }
     let .Array(items) = value else { return same(number(value) ?? 0.0) }
     let rule = same(0.0)
@@ -172,7 +170,7 @@ priv fn aerospace_gap(v: Option<toml.Value>) -> GapRule {
 }
 
 /// Only `tilux.toml` has this section, and it is the same now.
-priv fn moved_border(v: toml.Value) -> str {
+priv fn moved_border(v: Value) -> str {
     let out = "\n[border]\n"
     let .Table(entries) = v else { return "" }
     for e in entries {
@@ -185,7 +183,7 @@ priv fn moved_border(v: toml.Value) -> str {
     out
 }
 
-priv fn moved_modes(v: toml.Value, mut skipped: Vec<str>) -> str {
+priv fn moved_modes(v: Value, mut skipped: Vec<str>) -> str {
     let out = ""
     let .Table(modes) = v else { return out }
     for m in modes {
@@ -203,7 +201,7 @@ priv fn moved_modes(v: toml.Value, mut skipped: Vec<str>) -> str {
     out
 }
 
-priv fn moved_commands(v: toml.Value, mut skipped: Vec<str>) -> Vec<str> {
+priv fn moved_commands(v: Value, mut skipped: Vec<str>) -> Vec<str> {
     let out: Vec<str> = []
     for text in strings(.Some(v.clone())) {
         match try aerospace_command(text) {
@@ -214,7 +212,7 @@ priv fn moved_commands(v: toml.Value, mut skipped: Vec<str>) -> Vec<str> {
     out
 }
 
-priv fn moved_rules(v: toml.Value, mut skipped: Vec<str>) -> str needs { Patterns } {
+priv fn moved_rules(v: Value, mut skipped: Vec<str>) -> str needs { Patterns } {
     let out = ""
     let .Array(items) = v else { return out }
     for item in items {
