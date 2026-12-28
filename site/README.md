@@ -20,5 +20,5 @@ workflow does, and it shows up within five minutes. Drafts and prereleases stay 
 
 ## Numbers
 
-`src/stats.ts` holds the measurements on the page. The section is hidden while the list is empty. Add only what was
-measured, and say how in `conditions`.
+`src/stats.ts` holds the measurements on the page. Add only what was measured, say how in
+`conditions`, and measure again for each release.

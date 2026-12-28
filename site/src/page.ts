@@ -56,7 +56,7 @@ export function home(releases: Release[] | null): Html {
           ${download(releases)}
         </div>
       </section>
-      ${desktop()} ${stats.length > 0 ? measurements() : ""} ${versions(releases)}
+      ${desktop()} ${measurements()} ${versions(releases)}
     `,
   );
 }
@@ -150,10 +150,7 @@ function measurements(): Html {
           (stat) => html`
             <div>
               <dt>${stat.label}</dt>
-              <dd>
-                ${bar("Tilux", stat, stat.tilux)}
-                ${stat.aerospace === undefined ? "" : bar("AeroSpace", stat, stat.aerospace)}
-              </dd>
+              <dd>${"value" in stat ? html`<b class="figure">${stat.value}</b>` : comparison(stat)}</dd>
             </div>
           `,
         )}
@@ -163,18 +160,16 @@ function measurements(): Html {
   `;
 }
 
-function bar(name: string, stat: Stat, value: number): Html {
-  return html`
+function comparison(stat: Extract<Stat, { unit: string }>): Html {
+  const max = Math.max(stat.tilux, stat.aerospace);
+  const bar = (name: string, value: number) => html`
     <p class="bar">
       <span>${name}</span>
-      ${
-        stat.aerospace === undefined
-          ? html`<span></span>`
-          : html`<meter min="0" max="${Math.max(stat.tilux, stat.aerospace)}" value="${value}" aria-hidden="true"></meter>`
-      }
+      <svg aria-hidden="true"><rect width="${(100 * value) / max}%" height="100%" rx="7"></rect></svg>
       <b>${value} ${stat.unit}</b>
     </p>
   `;
+  return html`${bar("Tilux", stat.tilux)} ${bar("AeroSpace", stat.aerospace)}`;
 }
 
 function versions(releases: Release[] | null): Html {
