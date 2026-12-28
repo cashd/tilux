@@ -116,6 +116,7 @@ repository only version tags can read them. The certificate expires every year, 
   `app/native/setup.m` the guided setup.
 - `app/icon/Tilux.icon` is the app icon and opens in Icon Composer. After a change, run `scripts/icon.sh` on a Mac with
   Xcode 26.0 and commit what it compiles. Building Tilux only copies that file.
+- `site/` is the download page, see [its README](site/README.md).
 - `scripts/smoke.sh` drives real windows on a throwaway Mac. CI runs it.
 
 ## Contributing
