@@ -29,7 +29,7 @@ export function demo(): Html {
     <section class="demo" aria-label="Demo of switching workspaces">
       ${raw(symbols)}
       <fieldset class="keys">
-        <legend>Try it: switch workspaces</legend>
+        <legend>Workspace</legend>
         ${workspaces.map(
           ({ hint }, i) => html`
             <label>

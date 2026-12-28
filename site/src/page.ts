@@ -1,7 +1,7 @@
 import { html } from "hono/html";
 import { demo } from "./demo.js";
 import { allReleases, type Release } from "./releases.js";
-import { conditions, type Stat, stats } from "./stats.js";
+import { type Comparison, comparisons, conditions } from "./stats.js";
 
 // `html` escapes every value it is given.
 type Html = ReturnType<typeof html>;
@@ -71,7 +71,7 @@ export function home(releases: Release[] | null): Html {
         </p>
         ${download(releases)}
       </section>
-      ${demo()} ${explanations()} ${measurements()} ${versions(releases)}
+      ${demo()} ${featureList()} ${measurements()} ${versions(releases)}
     `,
   );
 }
@@ -109,25 +109,19 @@ function download(releases: Release[] | null): Html {
   `;
 }
 
-function explanations(): Html {
+const features = [
+  ["Liquid Glass", "The menu bar panel and the settings are made of Apple's own glass."],
+  ["Apple silicon", "Built only for Apple's own chips, with nothing for Intel inside."],
+  ["Quiet switches", "Hidden windows keep the right size, so a switch only moves them."],
+  ["Remembered workspaces", "When Tilux restarts, every window goes back to its workspace."],
+  ["Nothing goes online", "No network code, and of what you type it gets only your shortcuts."],
+];
+
+function featureList(): Html {
   return html`
-    <section class="points">
-      <div>
-        <h2>A switch only moves windows</h2>
-        <p>Hidden windows already have the size they will need, so apps don't have to lay out their content again.</p>
-      </div>
-      <div>
-        <h2>Apps remember their place</h2>
-        <p>Restart Tilux and every window returns to its workspace. Restart your Mac and each app opens where you last used it.</p>
-      </div>
-      <div>
-        <h2>Ready in two steps</h2>
-        <p>Give Tilux access in System Settings, then see the main shortcuts on one page. No window moves before you click Start.</p>
-      </div>
-      <div>
-        <h2>Nothing goes online</h2>
-        <p>Tilux has no code that uses the network. It receives only your shortcuts, not your other typing.</p>
-      </div>
+    <section class="features">
+      <h2>Features</h2>
+      <dl>${features.map(([name, text]) => html`<div><dt>${name}</dt><dd>${text}</dd></div>`)}</dl>
     </section>
   `;
 }
@@ -136,31 +130,26 @@ function measurements(): Html {
   return html`
     <section class="stats">
       <h2>Small enough to forget</h2>
-      <dl>
-        ${stats.map(
-          (stat) => html`
-            <div>
-              <dt>${stat.label}</dt>
-              <dd>${"value" in stat ? html`<b class="figure">${stat.value}</b>` : comparison(stat)}</dd>
-            </div>
-          `,
-        )}
-      </dl>
+      <div class="comparisons">${comparisons.map(comparison)}</div>
       <p class="small">${conditions}</p>
     </section>
   `;
 }
 
-function comparison(stat: Extract<Stat, { unit: string }>): Html {
-  const max = Math.max(stat.tilux, stat.aerospace);
+function comparison({ label, unit, tilux, aerospace }: Comparison): Html {
+  const longest = Math.max(tilux, aerospace);
   const bar = (name: string, value: number) => html`
-    <p class="meter">
-      <span>${name}</span>
-      <svg aria-hidden="true"><rect width="${(100 * value) / max}%" height="100%" rx="7"></rect></svg>
-      <b>${value} ${stat.unit}</b>
-    </p>
+    <div>
+      <dt>${name}</dt>
+      <dd>${value.toFixed(1)} ${unit}<svg height="${Math.round((176 * value) / longest)}" aria-hidden="true"></svg></dd>
+    </div>
   `;
-  return html`${bar("Tilux", stat.tilux)} ${bar("AeroSpace", stat.aerospace)}`;
+  return html`
+    <div>
+      <h3>${label}</h3>
+      <dl>${bar("Tilux", tilux)} ${bar("AeroSpace", aerospace)}</dl>
+    </div>
+  `;
 }
 
 function versions(releases: Release[] | null): Html {
