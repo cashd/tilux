@@ -6,6 +6,8 @@ pub struct Win {
     pub floating: bool
     /// Floats only because it looked like a dialog when it opened. No rule, key or earlier state asked for it.
     pub guessed: bool
+    /// Where a guessed one goes when it turns out to tile after all, or empty to stay where it is.
+    pub owed: str
     /// Where a floating window sits while its workspace is on screen.
     pub frame: Rect
     pub fullscreen: bool
@@ -260,7 +262,8 @@ priv fn Wm.tidy(mut wm: Wm) {
 
 /// Starts managing a window. With `by_place` it joins the workspace of the display it is on, which
 /// is how the windows that were open before Tilux started are sorted. An app that was just launched
-/// goes back to the workspace it belongs to. Its later windows open where the person is.
+/// goes back to the workspace it belongs to. Its later windows open where the person is, and so does
+/// every floating one, such as settings or an alert.
 pub fn Wm.add_window(mut wm: Wm, move info: WindowInfo, by_place: bool, now: u64) needs { Patterns } {
     let id = info.id
     if wm.wins.contains(id) || wm.screens.is_empty() { return }
@@ -278,40 +281,52 @@ pub fn Wm.add_window(mut wm: Wm, move info: WindowInfo, by_place: bool, now: u64
     let app = info.app_id.clone()
     let since = wm.launched.lookup(info.pid)
     if since is .None { wm.launched.insert(info.pid, now) }
-    if now - (since ?? now) < LAUNCH_MS {
-        if wm.homes.lookup(app) is .Some(home) { name = home }
-    }
+    let launching = now - (since ?? now) < LAUNCH_MS
     let floating = info.dialog
     let guessed = info.dialog
-    let known = wm.memory.remove(id)
-    if known is .Some(k) {
+    let owed = ""
+    let sent = ""
+    if wm.memory.remove(id) is .Some(k) {
         name = k.0.clone()
         floating = k.1
         guessed = false
-    }
-    let ruled: Option<bool> = .None
-    let sent = ""
-    if known is .None {
+    } else {
         for r in wm.config.rules {
             if !r.applies(info) { continue }
-            if r.float is .Some(_) { ruled = r.float }
+            if r.float is .Some(float) {
+                floating = float
+                guessed = false
+            }
             if !r.workspace.is_empty() { sent = r.workspace.clone() }
         }
+        if launching && wm.homes.lookup(app) is .Some(home) {
+            if !floating { name = home } else if guessed { owed = home }
+        }
     }
-    if app != "" && wm.homes.lookup(app) is .None { wm.homes.insert(app, name.clone()) }
+    if app != "" && !floating && wm.homes.lookup(app) is .None { wm.homes.insert(app, name.clone()) }
     let frame = info.frame
     wm.applied.insert(id, frame)
     if !floating { wm.tile(id, name) }
-    wm.wins.insert(id, Win { info, workspace: name, floating, guessed, frame, fullscreen: false, cover_gaps: false, escapes: 0 })
-    if ruled is .Some(float) { wm.set_layout(id, [if float { .Floating } else { .Tiling }]) }
+    wm.wins.insert(id, Win { info, workspace: name, floating, guessed, owed, frame, fullscreen: false, cover_gaps: false, escapes: 0 })
     if !sent.is_empty() { wm.send(id, sent) }
     wm.tidy()
 }
 
 /// A window that looked like a dialog when it opened turns out to be a normal one. Apps that are still
-/// launching can show a window before its buttons work.
-pub fn Wm.not_a_dialog(mut wm: Wm, id: u32) {
-    if wm.wins.lookup(id) is .Some(w) && w.guessed { wm.set_layout(id, [.Tiling]) }
+/// launching can show a window before its buttons work. It goes where it would have opened, and takes the
+/// person along when they are in it.
+pub fn Wm.not_a_dialog(mut wm: Wm, id: u32, mut fx: Vec<Effect>, now: u64) {
+    let .Some(w) = wm.wins.lookup(id) else { return }
+    if !w.guessed { return }
+    let name = if w.owed.is_empty() { w.workspace.clone() } else { w.owed.clone() }
+    let before = wm.focused_screen()
+    let follow = wm.focused() == id
+    wm.send(id, name)
+    wm.set_layout(id, [.Tiling])
+    if wm.homes.lookup(w.info.app_id) is .None { wm.set_home(id, name) }
+    wm.tidy()
+    if follow { wm.show(name) }
+    wm.after_monitor_change(before, mut fx, now)
 }
 
 /// Forgets a window that no longer exists, so that only minimised and hidden ones are remembered.
@@ -413,7 +428,10 @@ priv fn Wm.keep_frame(mut wm: Wm, id: u32, rect: Rect) {
 priv fn Wm.set_home(mut wm: Wm, id: u32, name: str) {
     let .Some(w) = wm.wins.lookup(id) else { return }
     w.workspace = name.clone()
-    if w.info.app_id != "" { wm.homes.insert(w.info.app_id.clone(), name.clone()) }
+    w.owed = ""
+    // Where someone puts a settings window says nothing about where its app belongs.
+    let panel = w.floating && w.info.dialog
+    if w.info.app_id != "" && !panel { wm.homes.insert(w.info.app_id.clone(), name.clone()) }
     wm.wins.insert(id, w)
 }
 

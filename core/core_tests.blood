@@ -169,9 +169,10 @@ test "a window that only looked like a dialog at first is tiled" {
     late.dialog = true
     add(mut wm, late, false, 10_000)
     assert order(mut wm) == [1]
-    wm.not_a_dialog(2)
+    let fx: Vec<Effect> = []
+    wm.not_a_dialog(2, mut fx, 10_500)
     assert order(mut wm) == [1, 2]
-    wm.not_a_dialog(2)
+    wm.not_a_dialog(2, mut fx, 10_500)
     assert order(mut wm) == [1, 2]
 }
 
@@ -180,14 +181,14 @@ test "a window stays floating when a rule or a key asked for it" {
     let ruled = window(1)
     ruled.dialog = true
     add(mut wm, ruled, false, 10_000)
-    wm.not_a_dialog(1)
+    let fx: Vec<Effect> = []
+    wm.not_a_dialog(1, mut fx, 10_500)
     let picked = window(2)
     picked.dialog = true
     add(mut wm, picked, false, 10_000)
-    let fx: Vec<Effect> = []
     wm.focus_reported(2, mut fx, 10_000)
     let _ = key(mut wm, "layout floating")?
-    wm.not_a_dialog(2)
+    wm.not_a_dialog(2, mut fx, 10_500)
     assert order(mut wm).is_empty()
 }
 
@@ -419,6 +420,56 @@ test "apps return to their workspace after a restart" {
     assert later.home_of(1) is .Some("M")
     assert later.home_of(7) is .Some("M")
     assert later.home_of(8) is .Some("1")
+}
+
+/// A Mac that restarted while the test app was on workspace U. The person is on 1.
+fn restarted(config: str) -> Wm fails { BadConfig } {
+    let wm = start(config, [laptop()])?
+    wm.recall("session\tone\napp\ttest.app\tU\n", "two")
+    wm
+}
+
+fn dialog(id: u32) -> WindowInfo { WindowInfo { dialog: true, ..window(id) } }
+
+test "a floating window opens where the person is, also when its app was just launched" {
+    let wm = restarted(CONFIG)?
+    add(mut wm, dialog(1), false, 500)
+    let fx: Vec<Effect> = []
+    wm.focus_reported(1, mut fx, 600)
+    assert wm.home_of(1) is .Some("1") && wm.focus == "1"
+    // Its tiled windows still go back.
+    add(mut wm, window(2), false, 700)
+    assert wm.home_of(2) is .Some("U")
+
+    let ruled = restarted("$CONFIG\n[[rules]]\napp = 'test.app'\nfloat = true\n")?
+    add(mut ruled, window(1), false, 500)
+    assert ruled.home_of(1) is .Some("1")
+}
+
+test "a floating window does not decide where its app belongs" {
+    let wm = start(CONFIG, [laptop()])?
+    add(mut wm, dialog(1), false, 500)
+    let fx: Vec<Effect> = []
+    wm.focus_reported(1, mut fx, 600)
+    let _ = key(mut wm, "send U")?
+    assert !wm.remember("one").contains("app\t")
+}
+
+test "a window that only looked like a dialog goes back to its workspace once it tiles" {
+    let wm = restarted(CONFIG)?
+    add(mut wm, dialog(1), false, 500)
+    let fx: Vec<Effect> = []
+    wm.focus_reported(1, mut fx, 600)
+    wm.not_a_dialog(1, mut fx, 700)
+    assert wm.home_of(1) is .Some("U") && wm.focus == "U" && order(mut wm) == [1]
+
+    // Unless the person has put it somewhere in the meantime.
+    let sent = restarted(CONFIG)?
+    add(mut sent, dialog(1), false, 500)
+    sent.focus_reported(1, mut fx, 600)
+    let _ = key(mut sent, "send 3")?
+    sent.not_a_dialog(1, mut fx, 20_100)
+    assert sent.home_of(1) is .Some("3") && sent.focus == "1"
 }
 
 test "workspaces travel between displays and survive an unplugged one" {

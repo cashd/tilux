@@ -58,7 +58,8 @@ float = true
 
 Tilux keeps the workspace of each app and window in `~/Library/Application Support/Tilux/workspaces`. After a restart
 of Tilux every window goes back to its place. After a restart of the Mac each app opens on the workspace where it was
-last, unless a window rule in the config says otherwise. The file holds app ids and workspace names, but no window titles.
+last, unless a window rule in the config says otherwise. Floating windows, such as settings, open on the workspace you
+are on. The file holds app ids and workspace names, but no window titles.
 
 ## Border
 
