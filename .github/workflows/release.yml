@@ -83,5 +83,7 @@ jobs:
           . scripts/app.env
           zip="$NAME-${GITHUB_REF_NAME#v}.zip"
           shasum -a 256 "$zip" > "$zip.sha256"
-          gh release create "$GITHUB_REF_NAME" "$zip" "$zip.sha256" \
+          symbols="$NAME-${GITHUB_REF_NAME#v}.dSYM.zip"
+          ditto -c -k --keepParent "build/$NAME.dSYM" "$symbols"
+          gh release create "$GITHUB_REF_NAME" "$zip" "$zip.sha256" "$symbols" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "$NAME ${GITHUB_REF_NAME#v}" --generate-notes

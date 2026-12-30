@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds and signs build/<name>.app. With --install it also copies the app to ~/Applications.
+# Builds and signs build/<name>.app, and puts the names of its functions in build/<name>.dSYM for scripts/symbols.sh. With --install it also copies the app to ~/Applications.
 # VERSION sets the version shown in Finder.
 set -eu
 cd "$(dirname "$0")/.."
@@ -7,11 +7,18 @@ cd "$(dirname "$0")/.."
 
 version=${VERSION:-0.1.0}
 app="build/$NAME.app"
-rm -rf "$app"
+symbols="build/$NAME.dSYM"
+rm -rf "$app" "$symbols"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 # The oldest macOS that Tilux runs on. Blood hands it to clang and the linker.
 export MACOSX_DEPLOYMENT_TARGET=26.0
-blood build tilux.main --release --opt z --lto full -o "$app/Contents/MacOS/$EXECUTABLE"
+blood build tilux.main --release --opt z --lto full --symbols -o "$app/Contents/MacOS/$EXECUTABLE"
+# The app itself stays small without the names. Both carry the same ID, which ties a crash report to them.
+dsymutil "$app/Contents/MacOS/$EXECUTABLE" -o "$symbols"
+strip "$app/Contents/MacOS/$EXECUTABLE"
+id_of() { dwarfdump --uuid "$1" | awk '{ print $2 }'; }
+id=$(id_of "$app/Contents/MacOS/$EXECUTABLE")
+[ -n "$id" ] && [ "$id" = "$(id_of "$symbols")" ] || { echo "The symbols do not fit the app." >&2; exit 1; }
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
