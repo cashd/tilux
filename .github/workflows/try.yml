@@ -1,0 +1,67 @@
+name: Report try
+on:
+  push:
+    branches: [cashd/project-thread-fcoxa2]
+permissions:
+  contents: read
+jobs:
+  metric:
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - run: |
+          sw_vers
+          A=/tmp/Metric.app; mkdir -p $A/Contents/MacOS
+          clang -fobjc-arc try/metric.m -o $A/Contents/MacOS/metric -framework AppKit -framework MetricKit -framework DeviceCheck
+          printf '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>dev.cashd.tilux.try</string><key>CFBundleExecutable</key><string>metric</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>0.1.0</string><key>CFBundleVersion</key><string>0.1.0</string><key>LSUIElement</key><true/></dict></plist>' > $A/Contents/Info.plist
+          codesign -f -s - --options runtime $A
+          open $A; sleep 8; pkill -ABRT -x metric; sleep 12; open $A
+          for i in 1 2 3 4 5 6 7 8; do sleep 20; grep -q payload /tmp/metric.log && break; done
+          cat /tmp/metric.log; ls ~/Library/Logs/DiagnosticReports
+  app:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy: {fail-fast: false, matrix: {os: [xcode-27, macos-26]}}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - run: scripts/install-blood.sh
+      - run: blood pkg fetch
+      - name: Mac code
+        run: |
+          flags=$(sed -n 's/.*c_flags: \[\(.*\)\].*/\1/p' app/package.blood | tr -d '",')
+          bad=0
+          for f in app/native/*.m; do clang $flags -mmacosx-version-min=26.0 -Werror -fsyntax-only $f || bad=1; clang $flags -mmacosx-version-min=26.0 --analyze --analyzer-output text -Xclang -analyzer-werror -o /dev/null $f || bad=1; done
+          exit $bad
+      - name: Build
+        if: always()
+        run: |
+          scripts/bundle.sh; b=build/Tilux.app/Contents/MacOS/tilux
+          wc -c $b; otool -L $b; du -sh build/Tilux.dSYM; find build | head -40
+          d=build/Tilux.dSYM/Contents/Resources/DWARF/tilux
+          dwarfdump --uuid $b $d
+          a=$(nm $d | awk '/ [tT] / && /plan/{print $1; exit}'); echo "$a"; atos -o $d -arch arm64 "0x$a"; nm $d | grep -i "report" | head
+      - name: Windows
+        if: always()
+        run: |
+          mkdir -p pictures; cp app/native/report.m /tmp/report.m
+          sed -i '' 's/return \[service isSupported\] ? service : nil;/return service ?: [class_in(@"DeviceCheck", @"DCAppAttestService") new];/' app/native/report.m
+          sed -i '' 's/if (@available(macOS 27.0, \*)) {/if (YES) {/' app/native/report.m
+          scripts/bundle.sh > /dev/null
+          build/Tilux.app/Contents/MacOS/tilux --setup > /tmp/setup.log 2>&1 & sleep 7; screencapture -x pictures/setup.png; pkill -x tilux || true; sleep 1
+          build/Tilux.app/Contents/MacOS/tilux --settings > /tmp/set.log 2>&1 & sleep 5; osascript -e 'tell application "System Events" to key code 21 using command down' || true; sleep 2; screencapture -x pictures/settings.png; pkill -x tilux || true
+          cat /tmp/setup.log /tmp/set.log; cp /tmp/report.m app/native/report.m
+      - name: Trap
+        if: always()
+        run: |
+          rm -f ~/Library/Logs/DiagnosticReports/tilux*
+          sed -i '' 's|if first == "--rehearse"|if first == "--trap" { say(args[7]) }\n    if first == "--rehearse"|' app/main.blood
+          scripts/bundle.sh > /dev/null
+          build/Tilux.app/Contents/MacOS/tilux --trap || echo "exit $?"
+          sleep 12; for f in ~/Library/Logs/DiagnosticReports/tilux*; do tail -n +2 "$f" | python3 -c 'import json,sys; r=json.load(sys.stdin); print(r["exception"], r.get("termination")); t=[t for t in r["threads"] if t.get("triggered")][0]; print([(r["usedImages"][f["imageIndex"]].get("name"), hex(f["imageOffset"]), f.get("symbol")) for f in t["frames"]])'; done | tee /tmp/trap.txt
+          o=$(grep -o "'tilux', '0x[0-9a-f]*'" /tmp/trap.txt | grep -o "0x[0-9a-f]*"); for x in $o; do atos -o build/Tilux.dSYM/Contents/Resources/DWARF/tilux -arch arm64 -l 0x100000000 $(printf '0x%x' $((0x100000000 + x))); done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: {name: "pictures-${{ matrix.os }}", path: pictures, retention-days: 1}

@@ -162,7 +162,7 @@ static NSMutableDictionary *hang_report(MXHangDiagnostic *hang) {
 
 // ---- On and off
 
-static void listen(BOOL on) {
+static void subscribe(BOOL on) {
     static TlReporter *reporter;
     if (on == (reporter != nil)) return;
     MXMetricManager *manager = [class_in(@"MetricKit", @"MXMetricManager") sharedManager];
@@ -176,7 +176,7 @@ static void listen(BOOL on) {
 }
 
 void tl_reports_start(void) {
-    if (since()) listen(YES);
+    if (since()) subscribe(YES);
 }
 
 NSSwitch *tl_reports_switch(void) {
@@ -189,7 +189,7 @@ NSSwitch *tl_reports_switch(void) {
         BOOL want = sender.state == NSControlStateValueOn;
         if (want) [NSUserDefaults.standardUserDefaults setObject:NSDate.date forKey:Since];
         else [NSUserDefaults.standardUserDefaults removeObjectForKey:Since];
-        listen(want);
+        subscribe(want);
     });
 }
 
