@@ -15,10 +15,8 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 # The oldest macOS that Tilux runs on. Blood hands it to clang and the linker.
 export MACOSX_DEPLOYMENT_TARGET=26.0
 blood build tilux.main --release --opt z --lto full --symbols -o "$work/$EXECUTABLE"
-ls -la "$work"
 # The app itself stays small without the names. Both carry the same ID, which ties a crash report to them.
-if [ -d "$work/$EXECUTABLE.dSYM" ]; then mv "$work/$EXECUTABLE.dSYM" "$symbols"; else dsymutil "$work/$EXECUTABLE" -o "$symbols"; fi
-find "$symbols" -type f
+mv "$work/$EXECUTABLE.dSYM" "$symbols"
 cp "$work/$EXECUTABLE" "$app/Contents/MacOS/"
 strip "$app/Contents/MacOS/$EXECUTABLE"
 id_of() { dwarfdump --uuid "$1" | awk '{ print $2 }'; }

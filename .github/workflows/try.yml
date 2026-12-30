@@ -5,25 +5,10 @@ on:
 permissions:
   contents: read
 jobs:
-  metric:
-    runs-on: xcode-27
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: {persist-credentials: false}
-      - run: |
-          sw_vers
-          A=/tmp/Metric.app; mkdir -p $A/Contents/MacOS
-          clang -fobjc-arc try/metric.m -o $A/Contents/MacOS/metric -framework AppKit -framework MetricKit -framework DeviceCheck
-          printf '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>dev.cashd.tilux.try</string><key>CFBundleExecutable</key><string>metric</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>0.1.0</string><key>CFBundleVersion</key><string>0.1.0</string><key>LSUIElement</key><true/></dict></plist>' > $A/Contents/Info.plist
-          codesign -f -s - --options runtime $A
-          open $A; sleep 8; pkill -ABRT -x metric; sleep 12; open $A
-          for i in 1 2 3 4 5 6 7 8; do sleep 20; grep -q payload /tmp/metric.log && break; done
-          cat /tmp/metric.log; ls ~/Library/Logs/DiagnosticReports
   app:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
-    strategy: {fail-fast: false, matrix: {os: [xcode-27, macos-26]}}
+    strategy: {fail-fast: false, matrix: {os: [macos-26]}}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
@@ -60,8 +45,15 @@ jobs:
           sed -i '' 's|if first == "--rehearse"|if first == "--trap" { say(args[7]) }\n    if first == "--rehearse"|' app/main.blood
           scripts/bundle.sh > /dev/null
           build/Tilux.app/Contents/MacOS/tilux --trap || echo "exit $?"
-          sleep 12; for f in ~/Library/Logs/DiagnosticReports/tilux*; do tail -n +2 "$f" | python3 -c 'import json,sys; r=json.load(sys.stdin); print(r["exception"], r.get("termination")); t=[t for t in r["threads"] if t.get("triggered")][0]; print([(r["usedImages"][f["imageIndex"]].get("name"), hex(f["imageOffset"]), f.get("symbol")) for f in t["frames"]])'; done | tee /tmp/trap.txt
-          o=$(grep -o "'tilux', '0x[0-9a-f]*'" /tmp/trap.txt | grep -o "0x[0-9a-f]*"); for x in $o; do atos -o build/Tilux.dSYM/Contents/Resources/DWARF/tilux -arch arm64 -l 0x100000000 $(printf '0x%x' $((0x100000000 + x))); done
+          printf '#include <stdlib.h>\nint main(void){abort();}' > /tmp/plain.c; clang /tmp/plain.c -o /tmp/tiluxplain; /tmp/tiluxplain || echo "plain exit $?"
+          open -n build/Tilux.app --args --setup; sleep 6; pkill -SEGV -x tilux || true
+          for i in 1 2 3 4 5 6; do sleep 15; n=$(ls ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports | grep -c -i tilux || true); echo "reports: $n"; [ "$n" -ge 3 ] && break; done
+          ls -la ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports; launchctl list | grep -i reportcrash || echo "no ReportCrash"
+          for f in ~/Library/Logs/DiagnosticReports/tilux*; do [ -e "$f" ] || continue; echo "== $f"; tail -n +2 "$f" | python3 -c 'import json,sys; r=json.load(sys.stdin); print(r["exception"], r.get("termination")); t=[t for t in r["threads"] if t.get("triggered")][0]; print([(r["usedImages"][f["imageIndex"]].get("name"), hex(f["imageOffset"]), f.get("symbol")) for f in t["frames"]])'; done | tee /tmp/trap.txt
+          o=$(grep -o "'tilux', '0x[0-9a-f]*'" /tmp/trap.txt | grep -o "0x[0-9a-f]*" || true); for x in $o; do atos -o build/Tilux.dSYM/Contents/Resources/DWARF/tilux -arch arm64 -l 0x100000000 $(printf '0x%x' $((0x100000000 + x))); done
+      - name: Pictures
+        if: always()
+        run: for f in setup settings; do sips -s format jpeg -s formatOptions 60 -Z 1500 pictures/$f.png --out /tmp/$f.jpg > /dev/null; echo "PIC $f"; base64 -i /tmp/$f.jpg -b 200; echo "END $f"; done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: {name: "pictures-${{ matrix.os }}", path: pictures, retention-days: 1}

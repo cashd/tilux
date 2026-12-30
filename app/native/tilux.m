@@ -512,6 +512,7 @@ static void prepare(void) {
     dragged = [NSMutableSet new];
     moved = [NSMutableSet new];
     load_private_calls();
+    tl_reports_leave_to_macos();
 
     [NSApplication sharedApplication];
     [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];

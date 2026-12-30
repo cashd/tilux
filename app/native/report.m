@@ -10,6 +10,7 @@
 #import <DeviceCheck/DeviceCheck.h>
 #import <MetricKit/MetricKit.h>
 #include <dlfcn.h>
+#include <signal.h>
 #include <stdlib.h>
 #include <unistd.h>
 
@@ -19,10 +20,20 @@ static NSString *const Since = @"SendReportsSince";
 /// Each wait is twice as long as the one before, about 10 hours in all.
 enum { Tries = 6, FirstWait = 10 * 60, MostAtOnce = 5 };
 
+/// Blood handles crashes to print where they happened, and only then passes them on. Without that macOS sees the crash
+/// itself, not the handler.
+void tl_reports_leave_to_macos(void) {
+    int crashes[] = {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP, SIGABRT};
+    for (size_t i = 0; i < sizeof crashes / sizeof *crashes; i++) signal(crashes[i], SIG_DFL);
+}
+
 /// Blood ends a broken program with this call, which looks like a normal end to macOS. As an abort it gets a crash
 /// report, with the broken function still on the stack.
 __attribute__((noreturn)) void _exit(int status) {
-    if (status == 101) abort();
+    if (status == 101) {
+        tl_reports_leave_to_macos();
+        abort();
+    }
     _Exit(status);
 }
 
