@@ -1,6 +1,7 @@
-// Takes crash and freeze reports from Tilux and files them as issues in a private GitHub repository. Reports of the
-// same problem go into one issue. The app side is `app/native/report.m`.
+// Takes crash and freeze reports from Tilux and saves them in a Postgres database. The view `problems` counts the reports of
+// each problem. The app side is `app/native/report.m`.
 import { createHash } from "node:crypto";
+import { neon } from "@neondatabase/serverless";
 import { NotGenuine, type Proof, verify } from "./attest.js";
 
 type Frame = { binaryName?: string; binaryUUID?: string; offsetIntoBinaryTextSegment?: number; subFrames?: Frame[] };
@@ -44,46 +45,47 @@ function frames(report: Report): Frame[] {
 }
 
 const hex = (n = 0) => `0x${n.toString(16)}`;
-const plain = (text: unknown) => String(text).replace(/[^\x20-\x7e]|`/g, " ").slice(0, 500);
 
-export function toIssue(report: Report, proof: Proof): { title: string; body: string } {
+export type Statement = [text: string, values?: unknown[]];
+
+const setup: Statement[] = [
+  [`create table if not exists reports (
+    id text primary key,
+    received timestamptz not null default now(),
+    problem text not null,
+    kind text not null,
+    version text not null,
+    macos text not null,
+    mac text not null,
+    facts jsonb not null,
+    stack text not null
+  )`],
+  // Reports that ended in the same places of the same version are one problem.
+  [`create or replace view problems as
+    select problem, kind, version, count(*)::int as reports, min(received) as first, max(received) as last,
+      array_agg(distinct macos) as macos, array_agg(distinct mac) as macs, (array_agg(stack order by received desc))[1] as stack
+    from reports group by problem, kind, version order by last desc`],
+];
+
+/** What to run, in one transaction. The first report makes the table. */
+export function toStatements(report: Report, proof: Proof): Statement[] {
   const all = frames(report);
-  const own = all.filter((frame) => frame.binaryName === "tilux").map((frame) => hex(frame.offsetIntoBinaryTextSegment));
-  const same = createHash("sha256").update(JSON.stringify([report.kind, report.version, own.slice(0, 8)])).digest("hex").slice(0, 8);
-  const lines = [
-    `Tilux ${report.version} on macOS ${report.macos}, ${report.mac}`,
-    ...Object.entries(report.facts).map(([name, value]) => `${name}: ${value}`),
-    "",
-    ...all.map((frame) => `${frame.binaryName ?? "?"} + ${hex(frame.offsetIntoBinaryTextSegment)}`),
+  const place = (frame: Frame) => `${frame.binaryName ?? "?"} + ${hex(frame.offsetIntoBinaryTextSegment)}`;
+  const own = all.filter((frame) => frame.binaryName === "tilux").map(place);
+  const problem = createHash("sha256").update(JSON.stringify([report.kind, report.version, own.slice(0, 8)])).digest("hex").slice(0, 8);
+  const row = [proof.id, problem, report.kind, report.version, report.macos, report.mac, JSON.stringify(report.facts), all.map(place).join("\n")];
+  return [
+    ...setup,
+    // An answer that got lost makes the app send the same report again.
+    [
+      `insert into reports (id, problem, kind, version, macos, mac, facts, stack)
+        values ($1, $2, $3, $4, $5, $6, $7::jsonb, $8) on conflict (id) do nothing`,
+      row,
+    ],
   ];
-  const names = own.length ? `\nFunction names: \`scripts/symbols.sh ${plain(report.version)} ${own.join(" ")}\`\n` : "";
-  return {
-    title: `${report.kind === "hang" ? "Freeze" : "Crash"} in ${plain(report.version)} (${same})`,
-    body: `\`\`\`\n${lines.map(plain).join("\n")}\n\`\`\`\n${names}\nSent by Tilux ${plain(proof.version)}, proof ${proof.id}\n`,
-  };
 }
 
-export async function file(report: Report, proof: Proof, repository: string, token: string): Promise<void> {
-  const github = async (path: string, body?: object) => {
-    const response = await fetch(`https://api.github.com/repos/${repository}/issues${path}`, {
-      method: body ? "POST" : "GET",
-      headers: { accept: "application/vnd.github+json", "user-agent": "tilux-site", authorization: `Bearer ${token}` },
-      ...(body && { body: JSON.stringify(body) }),
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!response.ok) throw new Error(`GitHub answered ${response.status} for a report`);
-    return response.json();
-  };
-  const { title, body } = toIssue(report, proof);
-  const recent = (await github("?state=all&per_page=100")) as { number: number; title: string; body: string | null }[];
-  const known = recent.find((issue) => issue.title === title);
-  if (!known) {
-    await github("", { title, body });
-    return;
-  }
-  // An answer that got lost makes the app send the same report again.
-  const comments = (await github(`/${known.number}/comments?per_page=100`)) as { body: string }[];
-  if ([known, ...comments].some((entry) => entry.body?.includes(proof.id))) return;
-  // Enough to see that it happens a lot.
-  if (comments.length < 50) await github(`/${known.number}/comments`, { body });
+export async function save(report: Report, proof: Proof, database: string): Promise<void> {
+  const sql = neon(database);
+  await sql.transaction(toStatements(report, proof).map(([text, values]) => sql.query(text, values)));
 }

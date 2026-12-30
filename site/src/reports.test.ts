@@ -1,12 +1,13 @@
-import { afterEach, beforeAll, expect, spyOn, test } from "bun:test";
+import { beforeAll, expect, spyOn, test } from "bun:test";
 import { createHash, X509Certificate } from "node:crypto";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PGlite } from "@electric-sql/pglite";
 import { encode } from "cborg";
 import { macPolicy, verify } from "./attest.js";
 import app from "./index.js";
-import { file, open, type Report, toIssue } from "./reports.js";
+import { open, type Report, toStatements } from "./reports.js";
 
 // ---- A stand-in for Apple, with its own root certificate
 
@@ -100,7 +101,6 @@ const report: Report = {
   facts: { signal: "6", reason: "``` @someone" },
   stacks: [{ callStackRootFrames: [{ binaryName: "libsystem", offsetIntoBinaryTextSegment: 16, subFrames: [{ binaryName: "tilux", offsetIntoBinaryTextSegment: 4096 }] }] }],
 };
-const proof = { id: "ab".repeat(32), version: "0.2.0" };
 
 test("a report can't be sent again later", () => {
   const text = JSON.stringify(report);
@@ -110,41 +110,29 @@ test("a report can't be sent again later", () => {
   expect(later(2)).toThrow("too old");
 });
 
-test("an issue has the stack and nothing that GitHub would act on", () => {
-  const { title, body } = toIssue(report, proof);
-  expect(title).toMatch(/^Crash in 0\.1\.0 \([0-9a-f]{8}\)$/);
-  expect(body).toContain("libsystem + 0x10\ntilux + 0x1000\n");
-  expect(body).toContain("scripts/symbols.sh 0.1.0 0x1000");
-  expect(body.match(/```/g)).toHaveLength(2);
-});
-
-let github = spyOn(globalThis, "fetch");
-afterEach(() => github.mockRestore());
-
-async function filed(...answers: unknown[]): Promise<string[]> {
-  github = spyOn(globalThis, "fetch");
-  for (const answer of answers) github.mockResolvedValueOnce(Response.json(answer));
-  await file(report, proof, "someone/reports", "token");
-  return github.mock.calls.map(([url, init]) => `${init?.method} ${String(url).split("/issues")[1]}`);
-}
-
-test("the same problem goes into one issue, and the same report only once", async () => {
-  const { title } = toIssue(report, proof);
-  const read = "GET ?state=all&per_page=100";
-  const comments = "GET /7/comments?per_page=100";
-  expect(await filed([{ number: 6, title: "Other", body: null }], {})).toEqual([read, "POST "]);
-  github.mockRestore();
-  expect(await filed([{ number: 7, title, body: "" }], [], {})).toEqual([read, comments, "POST /7/comments"]);
-  github.mockRestore();
-  expect(await filed([{ number: 7, title, body: "" }], [{ body: proof.id }])).toEqual([read, comments]);
+test("the database counts the reports of a problem, and the same report only once", async () => {
+  const database = new PGlite();
+  const save = async (one: Report, id: string) => {
+    for (const [text, values] of toStatements(one, { id, version: "0.2.0" })) await database.query(text, values);
+  };
+  await save(report, "a");
+  await save(report, "a");
+  await save({ ...report, mac: "Mac17,2" }, "b");
+  await save({ ...report, version: "0.2.0" }, "c");
+  const { rows } = await database.query("select version, reports, macs, stack from problems order by version");
+  expect(rows).toEqual([
+    { version: "0.1.0", reports: 2, macs: ["Mac16,1", "Mac17,2"], stack: "libsystem + 0x10\ntilux + 0x1000" },
+    { version: "0.2.0", reports: 1, macs: ["Mac16,1"], stack: "libsystem + 0x10\ntilux + 0x1000" },
+  ]);
+  expect((await database.query("select facts from reports where id = 'a'")).rows).toEqual([{ facts: report.facts }]);
 });
 
 test("the address refuses made-up reports, and says so when it is not set up", async () => {
   const send = () => app.request("/reports", { method: "POST", body: JSON.stringify({ attestation: "AA==", report: "{}" }) });
   expect((await send()).status).toBe(503);
-  Object.assign(process.env, { REPORTS_APP_ID: appId, REPORTS_REPOSITORY: "someone/reports", REPORTS_TOKEN: "token" });
+  Object.assign(process.env, { REPORTS_APP_ID: appId, DATABASE_URL: "postgres://nobody@localhost/none" });
   const quiet = spyOn(console, "warn").mockImplementation(() => {});
   expect((await send()).status).toBe(403);
   quiet.mockRestore();
-  for (const name of ["REPORTS_APP_ID", "REPORTS_REPOSITORY", "REPORTS_TOKEN"]) delete process.env[name];
+  for (const name of ["REPORTS_APP_ID", "DATABASE_URL"]) delete process.env[name];
 });

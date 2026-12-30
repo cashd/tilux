@@ -19,12 +19,14 @@ workflow does, and it shows up within five minutes. Drafts and prereleases stay 
 
 ## Crash reports
 
-Tilux posts them to `/reports`. `src/attest.ts` checks Apple's proof that a real Tilux wrote the report, and `src/reports.ts` files it
-as an issue in a private repository, one issue for each problem. The site stores nothing itself. Set these in Vercel, or `/reports` answers 503:
+Tilux posts them to `/reports`. `src/attest.ts` checks Apple's proof that a real Tilux wrote the report, and `src/reports.ts` saves it
+in a Postgres database, for example the free one from Neon in Vercel's Marketplace. The first report makes the table `reports` and the view
+`problems`, which counts the reports of each problem. Without these two in Vercel, `/reports` answers 503:
 
+- `DATABASE_URL`: comes with the database once it is connected to the project.
 - `REPORTS_APP_ID`: Apple's team ID, a dot and `dev.cashd.tilux`.
-- `REPORTS_REPOSITORY`: the private repository, as `owner/name`.
-- `REPORTS_TOKEN`: a fine-grained GitHub token for only that repository, with read and write access to issues.
+
+To name the functions in a report, give the numbers after `tilux +` to `scripts/symbols.sh`.
 
 ## Demo
 

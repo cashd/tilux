@@ -35,7 +35,7 @@ It does not read what is inside windows. It goes online only to send crash repor
 Reports are off until you turn on **Send crash reports** in setup or in Settings > General, on macOS 27 or later. Then, when
 Tilux has crashed or frozen, it sends what macOS noted about it the next time it runs: the functions that were running, the kind
 of error, the versions of Tilux and macOS, and the model of your Mac. A report holds no window titles, no typing, no
-config and nothing that names you. The site keeps no address, and files the report where only Tilux's maker can read it.
+config and nothing that names you. The site keeps no address, and saves the report where only Tilux's maker can read it.
 
 Each report carries a proof from Apple's [App Attest](https://developer.apple.com/documentation/devicecheck) that a signed Tilux wrote
 it on a real Mac with its protections on. The site refuses anything else, so nobody can make reports up with a script or a changed copy.

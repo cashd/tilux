@@ -4,7 +4,7 @@ import { secureHeaders } from "hono/secure-headers";
 import { NotGenuine } from "./attest.js";
 import { home, notFound } from "./page.js";
 import { allReleases, downloadUrl, listReleases, type Release } from "./releases.js";
-import { file, open } from "./reports.js";
+import { open, save } from "./reports.js";
 
 const app = new Hono();
 
@@ -46,11 +46,11 @@ app.get("/download", async (c) => {
 app.get("/download/:version{[0-9]+\\.[0-9]+\\.[0-9]+}", (c) => c.redirect(downloadUrl(c.req.param("version"))));
 
 app.post("/reports", bodyLimit({ maxSize: 512 * 1024 }), async (c) => {
-  const { REPORTS_APP_ID, REPORTS_REPOSITORY, REPORTS_TOKEN } = process.env;
-  if (!REPORTS_APP_ID || !REPORTS_REPOSITORY || !REPORTS_TOKEN) return c.text("Reports are not set up", 503);
+  const { REPORTS_APP_ID, DATABASE_URL } = process.env;
+  if (!REPORTS_APP_ID || !DATABASE_URL) return c.text("Reports are not set up", 503);
   try {
     const { report, proof } = open(await c.req.json(), REPORTS_APP_ID);
-    await file(report, proof, REPORTS_REPOSITORY, REPORTS_TOKEN);
+    await save(report, proof, DATABASE_URL);
     return c.body(null, 204);
   } catch (error) {
     if (error instanceof NotGenuine || error instanceof SyntaxError) {

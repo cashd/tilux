@@ -7,10 +7,12 @@
     "check": "tsc && bun test"
   },
   "dependencies": {
+    "@neondatabase/serverless": "1.2.2",
     "cborg": "7.0.2",
     "hono": "^5.0.6"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.4",
     "@types/bun": "^1.5.0",
     "typescript": "^7.1.2"
   }
