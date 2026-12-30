@@ -28,7 +28,20 @@ The menu bar shows the focused workspace. Click it for a Liquid Glass panel with
 
 macOS has one permission for moving other apps' windows, and it allows far more than Tilux uses. Tilux reads each
 window's type, title, position, size and state, and which one has the focus. It receives only the shortcuts in your config, not your other typing.
-It does not read what is inside windows, and it has no code that goes online.
+It does not read what is inside windows. It goes online only to send crash reports, and only if you turn them on.
+
+## Crash reports
+
+Reports are off until you turn on **Send crash reports** in setup or in Settings > General, on macOS 27 or later. Then, when
+Tilux has crashed or frozen, it sends what macOS noted about it the next time it runs: the functions that were running, the kind
+of error, the versions of Tilux and macOS, and the model of your Mac. A report holds no window titles, no typing, no
+config and nothing that names you. The site keeps no address, and saves the report where only Tilux's maker can read it.
+
+Each report carries a proof from Apple's [App Attest](https://developer.apple.com/documentation/devicecheck) that a signed Tilux wrote
+it on a real Mac with its protections on. The site refuses anything else, so nobody can make reports up with a script or a changed copy.
+A copy that you build yourself cannot send any.
+
+**Report a bug** in Settings > General opens a new issue on GitHub instead.
 
 ## Settings
 
@@ -98,6 +111,10 @@ git tag v0.1.0 && git push origin v0.1.0
 `.github/workflows/release.yml` builds the app, signs it with a Developer ID certificate, has Apple notarize it and
 puts the zip on GitHub Releases. `scripts/app.env` holds the app's name and bundle ID.
 
+Crash reports need two more things. The release also gets a `.dSYM.zip` with the names of functions, which `scripts/symbols.sh` uses to
+read a report. And the app needs a Developer ID provisioning profile from Apple, for an App ID with App Attest turned on:
+`scripts/signing-setup.sh profile FILE.provisionprofile OWNER/REPO`. Without one everything else works.
+
 `scripts/signing-setup.sh` creates the certificate and saves it with Apple's API key as GitHub secrets. In a public
 repository only version tags can read them, and each release waits for your approval on GitHub. The
 certificate expires every year, so run the script again then.
@@ -108,7 +125,7 @@ certificate expires every year, so run the script again then.
   `blood test core` runs anywhere.
 - `app/main.blood` is the event loop. `app/native/tilux.m` talks to macOS, `app/native/border.m` draws the
   border, `app/native/panel.m` the menu bar panel, `app/native/settings.m` the settings window, and
-  `app/native/setup.m` the setup window.
+  `app/native/setup.m` the setup window. `app/native/report.m` sends crash reports.
 - `app/icon/Tilux.icon` is the app icon and opens in Icon Composer. After a change, run `scripts/icon.sh` on a Mac with
   Xcode 26.0 and commit what it compiles. Building Tilux only copies that file.
 - `site/` is the download page, see [its README](site/README.md).

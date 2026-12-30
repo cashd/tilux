@@ -61,8 +61,12 @@ jobs:
           SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.SIGNING_CERTIFICATE_PASSWORD }}
         run: scripts/import-certificate.sh
       - name: Sign
+        env:
+          PROFILE: ${{ secrets.PROVISIONING_PROFILE }}
         run: |
           . scripts/app.env
+          export PROVISIONING_PROFILE="$RUNNER_TEMP/profile"
+          [ -z "$PROFILE" ] || printf %s "$PROFILE" | base64 -D > "$PROVISIONING_PROFILE"
           SIGN_IDENTITY="Developer ID Application" scripts/sign.sh "build/$NAME.app"
       - name: Notarize
         env:
@@ -79,5 +83,7 @@ jobs:
           . scripts/app.env
           zip="$NAME-${GITHUB_REF_NAME#v}.zip"
           shasum -a 256 "$zip" > "$zip.sha256"
-          gh release create "$GITHUB_REF_NAME" "$zip" "$zip.sha256" \
+          symbols="$NAME-${GITHUB_REF_NAME#v}.dSYM.zip"
+          ditto -c -k --keepParent "build/$NAME.dSYM" "$symbols"
+          gh release create "$GITHUB_REF_NAME" "$zip" "$zip.sha256" "$symbols" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "$NAME ${GITHUB_REF_NAME#v}" --generate-notes

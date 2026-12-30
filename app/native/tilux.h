@@ -21,6 +21,12 @@ uint8_t tl_access(uint8_t ask);
 
 uint8_t tl_aerospace_running(void);
 
+/// Listens for crashes and freezes that macOS noticed, if the person turned reports on.
+void tl_reports_start(void);
+
+/// Lets macOS write a full crash report, instead of Blood's own few lines.
+void tl_reports_leave_to_macos(void);
+
 /// Lets go of every hotkey, so that the settings window can read any key.
 void tl_unbind_all(void);
 

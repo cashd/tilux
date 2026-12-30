@@ -17,6 +17,17 @@ workflow does, and it shows up within five minutes. Drafts and prereleases stay 
 - GitHub allows 60 requests an hour from one address without a token. The page is cached for five minutes, but Vercel's
   addresses are shared. If the list fails to load often, set `GITHUB_TOKEN` in Vercel to a token without any permissions.
 
+## Crash reports
+
+Tilux posts them to `/reports`. `src/attest.ts` checks Apple's proof that a real Tilux wrote the report, and `src/reports.ts` saves it
+in a Postgres database, for example the free one from Neon in Vercel's Marketplace. The first report makes the table `reports` and the view
+`problems`, which counts the reports of each problem. Without these two in Vercel, `/reports` answers 503:
+
+- `DATABASE_URL`: comes with the database once it is connected to the project.
+- `REPORTS_APP_ID`: Apple's team ID, a dot and `dev.cashd.tilux`.
+
+To name the functions in a report, give the numbers after `tilux +` to `scripts/symbols.sh`.
+
 ## Demo
 
 `src/demo.ts` and `public/demo.css` draw a macOS 27 desktop, where one px is one point on a Mac. The Tilux menu bar item and

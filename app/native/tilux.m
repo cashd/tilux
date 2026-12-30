@@ -512,6 +512,7 @@ static void prepare(void) {
     dragged = [NSMutableSet new];
     moved = [NSMutableSet new];
     load_private_calls();
+    tl_reports_leave_to_macos();
 
     [NSApplication sharedApplication];
     [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
@@ -584,6 +585,7 @@ void tl_start(uint8_t manage) {
     for (NSRunningApplication *app in NSWorkspace.sharedWorkspace.runningApplications)
         if (!app.hidden) watch(app, 20);
     starting = NO;
+    if (!rehearsing) tl_reports_start();
 }
 
 /// Called before `tl_start`. Only windows of the probe app are managed, and the switches come by themselves.

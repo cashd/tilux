@@ -114,7 +114,7 @@ const features = [
   ["Apple silicon", "Built only for Apple's own chips, with nothing for Intel inside."],
   ["Quiet switches", "Hidden windows keep the right size, so a switch only moves them."],
   ["Remembered workspaces", "When Tilux restarts, every window goes back to its workspace."],
-  ["Nothing goes online", "No network code, and of what you type it gets only your shortcuts."],
+  ["Private by default", "It goes online only to send crash reports, and only if you turn them on."],
 ];
 
 function featureList(): Html {

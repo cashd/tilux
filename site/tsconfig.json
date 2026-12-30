@@ -5,6 +5,7 @@
     "typeRoots": ["./node_modules/@types"],
     "types": ["bun"],
     "strict": true,
+    "skipLibCheck": true,
     "noUncheckedIndexedAccess": true,
     "noEmit": true
   },
