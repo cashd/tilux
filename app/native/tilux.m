@@ -584,6 +584,7 @@ void tl_start(uint8_t manage) {
     for (NSRunningApplication *app in NSWorkspace.sharedWorkspace.runningApplications)
         if (!app.hidden) watch(app, 20);
     starting = NO;
+    if (!rehearsing) tl_reports_start();
 }
 
 /// Called before `tl_start`. Only windows of the probe app are managed, and the switches come by themselves.

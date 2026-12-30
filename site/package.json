@@ -7,6 +7,7 @@
     "check": "tsc && bun test"
   },
   "dependencies": {
+    "cborg": "7.0.2",
     "hono": "^5.0.6"
   },
   "devDependencies": {

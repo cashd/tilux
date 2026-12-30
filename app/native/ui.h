@@ -97,3 +97,12 @@ static inline NSArray<NSString *> *caps_of(uint32_t mods, NSString *cap) {
 
 /// The switch for opening Tilux at login. `failed` gets the reason when macOS refuses.
 NSView *tl_login_switch(void (^failed)(NSString *why));
+
+/// What the person reads before turning reports on.
+#define ReportsDetail @"What broke in Tilux, its version, your macOS and Mac model. No window titles or typing."
+
+/// The switch for crash and freeze reports, or nil when this copy of Tilux cannot prove to the site who it is.
+NSSwitch *tl_reports_switch(void);
+
+/// Opens a new issue on GitHub.
+void tl_report_bug(void);

@@ -14,7 +14,7 @@ extern char **environ;
 
 enum { PageAccess, PageStart };
 
-static const CGFloat Width = 520, Height = 480, Margin = 44, Room = Width - 2 * Margin, CapSize = 30;
+static const CGFloat Width = 520, Height = 520, Margin = 44, Room = Width - 2 * Margin, CapSize = 30;
 
 static NSWindow *window;
 static TlFlat *stage;
@@ -198,10 +198,10 @@ static void complain(NSString *why) {
 // ---- Access
 
 static void show_details(NSView *from) {
-    NSString *string = [NSString
-        stringWithFormat:@"macOS has one permission for moving other apps’ windows, and it allows far more than Tilux uses.\n\n"
-                         @"Tilux reads the titles, positions and sizes of windows, and moves them. It does not read what is inside windows or what you "
-                         @"type in other apps, and it has no code that goes online.\n\n%@You can take access back in System Settings at any time.",
+    NSString *string = [NSString stringWithFormat:
+            @"macOS has one permission for moving other apps’ windows, and it allows far more than Tilux uses.\n\n"
+            @"Tilux reads the titles, positions and sizes of windows, and moves them. It does not read what is inside windows or what you "
+            @"type in other apps. It goes online only to send crash reports, and only if you turn them on.\n\n%@You can take access back in System Settings at any time.",
         adds_with_button() ? @"If you click Choose Apps instead of Override System Protections, Tilux arranges only the apps you pick.\n\n" : @""];
     NSTextField *field = text(string, 12, NSFontWeightRegular, TextBase);
     field.maximumNumberOfLines = 0;
@@ -365,6 +365,14 @@ static void page_start(void) {
     row(@"Open at login", login, 6);
     // The frame of a small switch is wider than what it draws.
     login.frameOrigin = NSMakePoint(NSMinX(login.frame) + 5, NSMinY(login.frame));
+    NSSwitch *reports = tl_reports_switch();
+    if (reports) {
+        reports.accessibilityLabel = @"Send crash reports";
+        reports.accessibilityHelp = ReportsDetail;
+        row(@"Send crash reports", reports, 6);
+        reports.frameOrigin = NSMakePoint(NSMinX(reports.frame) + 5, NSMinY(reports.frame));
+        words(ReportsDetail, 11, NSFontWeightRegular, TextMuted, 0);
+    }
     BOOL rival = tl_aerospace_running();
     main_button(starting ? @"Starting" : rival ? @"Quit AeroSpace and Start" : @"Start Tilux", !starting, ^{ rival ? quit_aerospace() : start(); });
 }

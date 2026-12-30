@@ -1041,6 +1041,13 @@ static void page_general(void) {
     }
     card(rows);
 
+    heading(@"When something goes wrong", nil);
+    NSMutableArray *help = [NSMutableArray new];
+    NSSwitch *reports = tl_reports_switch();
+    if (reports) [help addObject:row(@"Send crash reports", ReportsDetail, reports)];
+    [help addObject:row(@"Report a bug", @"Opens a new issue on GitHub, which everyone can read", button(@"Report", ^{ tl_report_bug(); }))];
+    card(help);
+
     if (!model.warnings.count) return;
     heading(@"Skipped in the config file", nil);
     NSMutableArray *skipped = [NSMutableArray new];
