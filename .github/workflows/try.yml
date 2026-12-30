@@ -5,10 +5,37 @@ on:
 permissions:
   contents: read
 jobs:
+  metric:
+    runs-on: xcode-27
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - run: |
+          sw_vers
+          h=$(xcrun --show-sdk-path)/System/Library/Frameworks/MetricKit.framework; ls $h/Headers; grep -B3 -A3 -n "DEPRECATED\|deprecated\|macos" $h/Headers/MXMetricManager.h | head -60
+          grep -n "class MetricManager\|diagnosticReports\|struct CrashDiagnostic\|public.*AsyncSequence" $(find $h -name "arm64e-apple-macos.swiftinterface") | head -20
+          A=/Applications/Metric.app; mkdir -p $A/Contents/MacOS
+          clang -fobjc-arc try/metric.m -o $A/Contents/MacOS/metric -framework AppKit -framework MetricKit -framework DeviceCheck
+          printf '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>dev.cashd.tilux.try</string><key>CFBundleExecutable</key><string>metric</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>0.1.0</string><key>CFBundleVersion</key><string>0.1.0</string><key>LSUIElement</key><true/></dict></plist>' > $A/Contents/Info.plist
+          codesign -f -s - --options runtime $A
+          H="/Library/Application Support/CrashReporter/DiagnosticMessagesHistory.plist"
+          sudo plutil -p "$H" || echo "no sharing file"
+          round() {
+            echo "=== round $1"; rm -f /tmp/metric.log
+            open $A --args trap; sleep 25; open $A
+            for i in 1 2 3 4 5 6 7 8 9 10; do sleep 20; grep -q payload /tmp/metric.log && break; done
+            cut -c1-6000 /tmp/metric.log; ls ~/Library/Logs/DiagnosticReports; pkill -x metric || true
+            log show --last 5m --info --predicate 'process CONTAINS[c] "metrickit" OR subsystem CONTAINS[c] "metrickit" OR (process == "ReportCrash" AND eventMessage CONTAINS[c] "metric")' --style compact | tail -40 | cut -c1-400
+          }
+          round off
+          sudo defaults write "$H" AutoSubmit -bool true; sudo defaults write "$H" ThirdPartyDataSubmit -bool true; sudo defaults write "$H" AutoSubmitVersion -int 4; sudo defaults write "$H" ThirdPartyDataSubmitVersion -int 4; sudo chmod 644 "$H"
+          sudo killall cfprefsd || true; sudo killall SubmitDiagInfo || true
+          round on
   app:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
-    strategy: {fail-fast: false, matrix: {os: [macos-26]}}
+    strategy: {fail-fast: false, matrix: {os: [xcode-27]}}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
@@ -33,6 +60,7 @@ jobs:
         run: |
           mkdir -p pictures; cp app/native/report.m /tmp/report.m
           sed -i '' 's/return \[service isSupported\] ? service : nil;/return service ?: [class_in(@"DeviceCheck", @"DCAppAttestService") new];/' app/native/report.m
+          sed -i '' 's/if (!\[profile checkRes.*$//' app/native/report.m
           sed -i '' 's/if (@available(macOS 27.0, \*)) {/if (YES) {/' app/native/report.m
           sed -i '' 's/page = PageShortcuts;/page = PageGeneral;/' app/native/settings.m
           scripts/bundle.sh > /dev/null

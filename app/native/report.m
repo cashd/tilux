@@ -44,7 +44,10 @@ static Class class_in(NSString *framework, NSString *name) {
 }
 
 /// Nothing where Tilux cannot prove who it is: before macOS 27, and in a build without Apple's provisioning profile.
+/// macOS calls the service supported there too, and then refuses to make a key.
 static DCAppAttestService *attester(void) {
+    NSURL *profile = [NSBundle.mainBundle.bundleURL URLByAppendingPathComponent:@"Contents/embedded.provisionprofile"];
+    if (![profile checkResourceIsReachableAndReturnError:nil]) return nil;
     if (@available(macOS 27.0, *)) {
         DCAppAttestService *service = [class_in(@"DeviceCheck", @"DCAppAttestService") sharedService];
         return [service isSupported] ? service : nil;
