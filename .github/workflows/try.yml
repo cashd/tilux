@@ -34,6 +34,7 @@ jobs:
           mkdir -p pictures; cp app/native/report.m /tmp/report.m
           sed -i '' 's/return \[service isSupported\] ? service : nil;/return service ?: [class_in(@"DeviceCheck", @"DCAppAttestService") new];/' app/native/report.m
           sed -i '' 's/if (@available(macOS 27.0, \*)) {/if (YES) {/' app/native/report.m
+          sed -i '' 's/page = PageShortcuts;/page = PageGeneral;/' app/native/settings.m
           scripts/bundle.sh > /dev/null
           build/Tilux.app/Contents/MacOS/tilux --setup > /tmp/setup.log 2>&1 & sleep 7; screencapture -x pictures/setup.png; pkill -x tilux || true; sleep 1
           build/Tilux.app/Contents/MacOS/tilux --settings > /tmp/set.log 2>&1 & sleep 5; osascript -e 'tell application "System Events" to key code 21 using command down' || true; sleep 2; screencapture -x pictures/settings.png; pkill -x tilux || true

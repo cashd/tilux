@@ -372,6 +372,7 @@ static void page_start(void) {
         row(@"Send crash reports", reports, 6);
         reports.frameOrigin = NSMakePoint(NSMinX(reports.frame) + 5, NSMinY(reports.frame));
         words(ReportsDetail, 11, NSFontWeightRegular, TextMuted, 0);
+        stage.subviews.lastObject.frameOrigin = NSMakePoint(Margin, NSMinY(stage.subviews.lastObject.frame));
     }
     BOOL rival = tl_aerospace_running();
     main_button(starting ? @"Starting" : rival ? @"Quit AeroSpace and Start" : @"Start Tilux", !starting, ^{ rival ? quit_aerospace() : start(); });

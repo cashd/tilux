@@ -99,7 +99,7 @@ static inline NSArray<NSString *> *caps_of(uint32_t mods, NSString *cap) {
 NSView *tl_login_switch(void (^failed)(NSString *why));
 
 /// What the person reads before turning reports on.
-#define ReportsDetail @"What broke in Tilux, its version, your macOS and Mac model. No window titles or typing."
+#define ReportsDetail @"Only the error, Tilux and macOS versions, and your Mac model."
 
 /// The switch for crash and freeze reports, or nil when this copy of Tilux cannot prove to the site who it is.
 NSSwitch *tl_reports_switch(void);
