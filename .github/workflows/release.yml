@@ -61,8 +61,12 @@ jobs:
           SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.SIGNING_CERTIFICATE_PASSWORD }}
         run: scripts/import-certificate.sh
       - name: Sign
+        env:
+          PROFILE: ${{ secrets.PROVISIONING_PROFILE }}
         run: |
           . scripts/app.env
+          export PROVISIONING_PROFILE="$RUNNER_TEMP/profile"
+          [ -z "$PROFILE" ] || printf %s "$PROFILE" | base64 -D > "$PROVISIONING_PROFILE"
           SIGN_IDENTITY="Developer ID Application" scripts/sign.sh "build/$NAME.app"
       - name: Notarize
         env:

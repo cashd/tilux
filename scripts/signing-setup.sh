@@ -4,6 +4,8 @@
 #   scripts/signing-setup.sh install FILE.cer        puts Apple's certificate in the login keychain
 #   scripts/signing-setup.sh github OWNER/REPO AuthKey_ID.p8 ISSUER_ID
 #                                                    saves the certificate and notary key as GitHub secrets
+#   scripts/signing-setup.sh profile FILE.provisionprofile [OWNER/REPO]
+#                                                    uses Apple's profile here, and saves it as a GitHub secret
 set -eu
 umask 077
 dir="$HOME/.config/developer-id"
@@ -71,8 +73,15 @@ github)
     printf %s "$issuer" | gh secret set NOTARY_ISSUER_ID "$@"
     echo "Done. Back up $p12 and $password in a password manager, then delete $dir and $p8."
     ;;
+profile)
+    security cms -D -i "$2" > /dev/null
+    mkdir -p "$HOME/.config/provisioning"
+    cp "$2" "$HOME/.config/provisioning/Tilux.provisionprofile"
+    [ -z "${3:-}" ] || base64 -i "$2" | gh secret set PROVISIONING_PROFILE --repo "$3" --env release
+    echo "Done. The next build can send crash reports."
+    ;;
 *)
-    sed -n '2,6s/^# \{0,1\}//p' "$0"
+    sed -n '2,8s/^# \{0,1\}//p' "$0"
     exit 1
     ;;
 esac
